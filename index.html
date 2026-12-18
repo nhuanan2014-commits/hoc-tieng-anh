@@ -174,7 +174,8 @@ textarea{font:inherit;font-size:14px;width:100%;min-height:70px;border-radius:10
  <button type="button" data-tab="learn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h11a3 3 0 0 1 3 3v12H7a3 3 0 0 1-3-3z"/><path d="M4 17a3 3 0 0 1 3-3h11"/></svg>Học</button>
  <button type="button" data-tab="phrase"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v11H9l-5 4z"/></svg>Mẫu câu</button>
  <button type="button" data-tab="sound"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Bảng âm</button>
- <button type="button" data-tab="talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 5h12v8H8l-5 4z"/><path d="M15 9h6v8l-4-3h-5v-1"/></svg>Hội thoại</button>
+ <button type="button" data-tab="pron"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg>Phát âm</button>
+<button type="button" data-tab="talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 5h12v8H8l-5 4z"/><path d="M15 9h6v8l-4-3h-5v-1"/></svg>Hội thoại</button>
  <button type="button" data-tab="quiz"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12l4 4 10-10"/></svg>Kiểm tra</button>
 </nav>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -186,6 +187,8 @@ textarea{font:inherit;font-size:14px;width:100%;min-height:70px;border-radius:10
 <script src="lex.js"></script>
 <script src="pron.js"></script>
 <script src="rec.js"></script>
+<script src="phat-am-data.js"></script>
+<script src="phat-am.js"></script>
 <script>
 {
 const $ = s => document.querySelector(s);
@@ -685,6 +688,7 @@ function render(keepScroll) {
   else if (U.tab === "talk") v.innerHTML = U.D ? talkRunView() : talkHomeView();
   else if (U.tab === "phrase") v.innerHTML = phraseView();
   else if (U.tab === "sound") v.innerHTML = soundView();
+  else if (U.tab === "pron") v.innerHTML = pronView();
   else v.innerHTML = U.Q ? quizRunView() : quizHomeView();
   if (!keepScroll) $("#main").scrollTop = 0;
 }
