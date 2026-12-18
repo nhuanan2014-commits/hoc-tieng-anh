@@ -1,13 +1,14 @@
 /* Cho app chạy không cần mạng và bật chế độ chạy nhiều luồng cho bộ chấm. */
-const V = "hocav-v1";
-const SHELL = ["./", "index.html", "data.js", "lex.js", "pron.js", "rec.js", "asr-worker.js", "manifest.webmanifest",
+const V = "hocav-v2";
+const AC = "hocav-audio";
+const SHELL = ["./", "index.html", "data.js", "data-ngsl.js", "dialog.js", "place.js", "audio-index.js", "lex.js", "pron.js", "rec.js", "asr-worker.js", "manifest.webmanifest",
   "icon-192.png", "icon-512.png", "vendor/transformers.min.js", "vendor/ort-wasm-simd-threaded.jsep.mjs"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("hocav-") && k !== V).map(k => caches.delete(k))))
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("hocav-") && k !== V && k !== AC).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
@@ -29,6 +30,14 @@ self.addEventListener("fetch", e => {
       // trang chính: lấy bản mới khi có mạng, mất mạng thì dùng bản đã lưu
       e.respondWith(fetch(req).then(r => { const c = r.clone(); caches.open(V).then(x => x.put("index.html", c)); return isolate(r); })
         .catch(() => caches.match("index.html").then(isolate)));
+      return;
+    }
+    if (url.pathname.includes("/audio/")) {
+      // giọng đọc: lưu riêng, đổi phiên bản app không phải tải lại
+      e.respondWith(caches.open(AC).then(c => c.match(req, {ignoreSearch: true}).then(hit => hit ? isolate(hit) : fetch(req).then(r => {
+        if (r.ok) c.put(req, r.clone());
+        return isolate(r);
+      }))));
       return;
     }
     e.respondWith(caches.match(req, {ignoreSearch: true}).then(hit => hit ? isolate(hit) : fetch(req).then(r => {
