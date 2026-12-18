@@ -1,5 +1,5 @@
 /* Cho app chạy không cần mạng và bật chế độ chạy nhiều luồng cho bộ chấm. */
-const V = "hocav-v2";
+const V = "hocav-v3";
 const AC = "hocav-audio";
 const SHELL = ["./", "index.html", "data.js", "data-ngsl.js", "dialog.js", "place.js", "audio-index.js", "lex.js", "pron.js", "rec.js", "asr-worker.js", "manifest.webmanifest",
   "icon-192.png", "icon-512.png", "vendor/transformers.min.js", "vendor/ort-wasm-simd-threaded.jsep.mjs"];

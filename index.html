@@ -1230,6 +1230,13 @@ function placeVerify(v) {
 function placeNext() {
   const P = U.P;
   P.i++;
+  /* Dừng sớm: hai nhóm bài liền nhau không biết từ nào thì các nhóm sau coi như chưa biết */
+  const nx = P.items.slice(P.i).find(x => !x.fake);
+  const done = P.ans.length ? P.ans[P.ans.length - 1].b : -1;
+  if (nx && nx.b > done && done >= 1) {
+    const z = b => { const a = P.ans.filter(x => x.b === b); return a.length && !a.some(x => x.known); };
+    if (z(done) && z(done - 1)) P.i = P.items.length;
+  }
   if (P.i >= P.items.length) P.res = placeCalc(P);
   render(); placeSay();
 }
