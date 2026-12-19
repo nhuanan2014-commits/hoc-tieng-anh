@@ -189,6 +189,8 @@ textarea{font:inherit;font-size:14px;width:100%;min-height:70px;border-radius:10
 <script src="rec.js"></script>
 <script src="phat-am-data.js"></script>
 <script src="phat-am.js"></script>
+<script src="./ipa-44.js"></script>
+<script src="./ipa-tab.js"></script>
 <script>
 {
 const $ = s => document.querySelector(s);
@@ -687,7 +689,7 @@ function render(keepScroll) {
   if (U.tab === "learn") v.innerHTML = U.P ? placeView() : U.L ? lessonView() : U.R ? reviewView() : U.W ? weakView() : homeView();
   else if (U.tab === "talk") v.innerHTML = U.D ? talkRunView() : talkHomeView();
   else if (U.tab === "phrase") v.innerHTML = phraseView();
-  else if (U.tab === "sound") v.innerHTML = soundView();
+  else if (U.tab === "sound") { v.innerHTML = '<div id="vanessa-ipa-44-root"></div>' + soundView(); if (window.initIpa44Module) initIpa44Module(); }
   else if (U.tab === "pron") v.innerHTML = pronView();
   else v.innerHTML = U.Q ? quizRunView() : quizHomeView();
   if (!keepScroll) $("#main").scrollTop = 0;

@@ -1,7 +1,7 @@
 /* Cho app chạy không cần mạng và bật chế độ chạy nhiều luồng cho bộ chấm. */
-const V = "hocav-v4";
+const V = "hocav-v5";
 const AC = "hocav-audio";
-const SHELL = ["./", "index.html", "data.js", "data-ngsl.js", "dialog.js", "place.js", "audio-index.js", "lex.js", "pron.js", "rec.js", "phat-am-data.js", "phat-am.js", "asr-worker.js", "manifest.webmanifest",
+const SHELL = ["./", "index.html", "data.js", "data-ngsl.js", "dialog.js", "place.js", "audio-index.js", "lex.js", "pron.js", "rec.js", "phat-am-data.js", "phat-am.js", "ipa-44.js", "ipa-tab.js", "asr-worker.js", "manifest.webmanifest",
   "icon-192.png", "icon-512.png", "vendor/transformers.min.js", "vendor/ort-wasm-simd-threaded.jsep.mjs"];
 
 self.addEventListener("install", e => {
