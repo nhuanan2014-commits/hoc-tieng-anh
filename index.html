@@ -1413,6 +1413,19 @@ function boot() {
   render();
   if (S.pm === "ok") ASR.cached().then(ok => { if (!ok && !DL.on) { S.pm = ""; save(); render(true); } });
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+    // Có bản mới: bản mới vừa nhận quyền trong 1 phút đầu thì tải lại để dùng ngay
+    const t0 = Date.now(); let hadCtl = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (hadCtl && Date.now() - t0 < 60000 && !MIC.busy && !DL.on) location.reload();
+      hadCtl = true;
+    });
+    // Mở lại app sau hơn 30 phút để ở nền (app trên điện thoại không tự tải lại): tải lại để lên bản mới
+    let hidAt = 0;
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) { hidAt = Date.now(); return; }
+      if (hidAt && Date.now() - hidAt > 30 * 60000 && !MIC.busy && !DL.on) location.reload();
+      else navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
+    });
     navigator.serviceWorker.register("sw.js").then(() => {
       if (window.crossOriginIsolated) return;
       const again = () => { try { if (!sessionStorage.getItem("hocav.coi")) { sessionStorage.setItem("hocav.coi", "1"); if (!MIC.busy && !DL.on) location.reload(); } } catch (e) {} };
