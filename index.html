@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Học tiếng Anh giao tiếp</title>
-<meta name="description" content="Học tiếng Anh giao tiếp: mỗi ngày 5 từ, nói và được chấm từng âm ngay trên điện thoại.">
+<meta name="description" content="Học tiếng Anh giao tiếp: mỗi bài 10 từ theo 44 âm, nói và được chấm từng âm ngay trên điện thoại.">
 <meta name="theme-color" content="#173a8a">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
@@ -181,6 +181,7 @@ textarea{font:inherit;font-size:14px;width:100%;min-height:70px;border-radius:10
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="data.js"></script>
 <script src="data-ngsl.js"></script>
+<script src="data-am.js"></script>
 <script src="dialog.js"></script>
 <script src="place.js"></script>
 <script src="audio-index.js"></script>
@@ -203,8 +204,10 @@ const INT = [1, 3, 7, 14, 30];
 
 /* ---------- Dữ liệu ---------- */
 if (window.NGSL && NGSL.length) LESSONS = NGSL;
+if (window.AM_LESSONS && AM_LESSONS.length) LESSONS = AM_LESSONS;
 const ALLW = [];
-LESSONS.forEach((L, li) => L.w.forEach(w => ALLW.push({en: w[0], ipa: w[1], sp: w[2], st: w[3], vi: w[4], say: w[5], li})));
+LESSONS.forEach((L, li) => L.w.forEach(w => ALLW.push({en: w[0], ipa: w[1], sp: w[2], st: w[3], vi: w[4], say: w[5], li, pl: Math.floor((w[6] == null ? ALLW.length : w[6]) / 5)})));
+const PAS = {}; (window.PA_SOUNDS || []).forEach(x => PAS[x.s] = x);
 const WBY = {};
 ALLW.forEach(w => WBY[w.en.toLowerCase()] = w);
 const SBY = {};
@@ -233,7 +236,7 @@ function niceDate(s) { const n = dayDiff(today(), s); if (n <= 0) return "hôm n
 
 /* ---------- Lưu tiến độ ---------- */
 const KEY = "hocav.v1";
-const blank = () => ({v: 2, words: {}, done: [], streak: {n: 0, last: ""}, quiz: [], rate: 0.9, voice: "auto", up: 0, ph: {}, pm: "", pmLater: "", pmCrash: 0, nat: true, placed: null});
+const blank = () => ({v: 3, words: {}, done: [], streak: {n: 0, last: ""}, quiz: [], rate: 0.9, voice: "auto", up: 0, ph: {}, pm: "", pmLater: "", pmCrash: 0, nat: true, placed: null});
 let S = blank();
 try { const raw = localStorage.getItem(KEY); if (raw) { const o = JSON.parse(raw); if (!o.v || o.v < 2) o.v = 1; S = Object.assign(blank(), o); } } catch (e) {}
 // Bản cũ có 20 bài khác: giữ lại từ nào còn trong bài mới, bỏ đánh dấu bài.
@@ -244,6 +247,9 @@ function fitData() {
   S.done = (S.done || []).filter(i => Number.isInteger(i) && i >= 0 && i < LESSONS.length);
 }
 if (S.v < 2) { fitData(); S.done = []; S.v = 2; }
+// Bản 3: bài xếp lại theo 44 âm, bài nào anh đã học đủ từ thì tính là xong.
+function syncDone() { S.done = LESSONS.map((L, i) => i).filter(i => LESSONS[i].w.every(x => S.words[x[0].toLowerCase()])); }
+if (S.v < 3) { fitData(); syncDone(); S.v = 3; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 function save() {
   S.up = Date.now();
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
@@ -554,7 +560,7 @@ function weakCard() {
 
 /* ---------- Chuyển tiến độ ---------- */
 let importArm = false;
-function exportCode() { const o = JSON.parse(JSON.stringify(S)); return "HOCAV1:" + btoa(unescape(encodeURIComponent(JSON.stringify({v: 2, words: o.words, done: o.done, streak: o.streak, quiz: o.quiz, ph: o.ph, up: o.up, placed: o.placed})))); }
+function exportCode() { const o = JSON.parse(JSON.stringify(S)); return "HOCAV1:" + btoa(unescape(encodeURIComponent(JSON.stringify({v: 3, words: o.words, done: o.done, streak: o.streak, quiz: o.quiz, ph: o.ph, up: o.up, placed: o.placed})))); }
 function importCode(code) {
   const m = String(code).trim().match(/HOCAV1:([A-Za-z0-9+/=]+)/);
   if (!m) throw new Error("Mã không đúng");
@@ -564,6 +570,7 @@ function importCode(code) {
   if (o.ph) S.ph = o.ph;
   if (!o.v || o.v < 2) S.done = [];
   fitData();
+  if (!o.v || o.v < 3) syncDone();
   save();
 }
 
@@ -707,8 +714,8 @@ function homeView() {
     const L = LESSONS[nl];
     h += '<section class="hero"><div class="lab">Bài ' + (nl + 1) + " / " + LESSONS.length + " · khoảng 15 phút</div><h2>" + esc(L.t) + "</h2>" +
       '<div class="words">' + L.w.map(x => '<span>' + spell(WBY[x[0].toLowerCase()]) + "</span>").join("") + "</div>" +
-      '<button type="button" class="btn pri wide" data-start="' + nl + '">Bắt đầu học 5 từ mới</button></section>';
-    if (S.placed && S.placed.est && S.done.length <= S.placed.start + 1) h += '<div class="card"><b>Kết quả kiểm tra vốn từ:</b> anh biết khoảng ' + S.placed.est + ' từ. Em cho anh bắt đầu từ bài ' + (S.placed.start + 1) + '.</div>';
+      '<button type="button" class="btn pri wide" data-start="' + nl + '">Bắt đầu học ' + L.w.length + ' từ mới</button></section>';
+    if (S.placed && S.placed.est && !S.placed.seen) h += '<div class="card"><b>Kết quả kiểm tra vốn từ:</b> anh biết khoảng ' + S.placed.est + ' từ. Từ đã biết em cho ôn nhẹ, bài nào biết hết từ thì tính là xong.</div>';
   } else {
     h += '<section class="hero"><div class="lab">Đã học hết ' + LESSONS.length + ' bài</div><h2>Anh đã học ' + ALLW.length + ' từ</h2><p>Giờ mỗi ngày anh ôn từ đến hạn và luyện mẫu câu nhé.</p></section>';
   }
@@ -719,9 +726,9 @@ function homeView() {
   h += '<div class="stats"><div class="stat"><b>' + learned + "</b><span>từ đã học</span></div><div class=\"stat\"><b>" + streakNow() + '</b><span>ngày liền</span></div><div class="stat"><b>' + S.done.length + "/" + LESSONS.length + "</b><span>bài xong</span></div></div>";
   if (!S.done.length) h += '<div class="card"><b>Mẹo:</b> trước khi học, anh xem qua mục <button type="button" class="tag" data-go="sound">Bảng âm</button> để biết màu chữ nghĩa là gì.</div>';
   h += '<div class="legend"><span><b class="v">a e i o u</b> nguyên âm</span><span><b class="c">b c d</b> phụ âm</span><span><span class="sl">e</span> chữ câm</span><span><span class="sy st">gạch dưới</span> chỗ nhấn</span></div>';
-  h += "<h3>Tất cả bài học</h3><div class=\"list\">" + LESSONS.map((L, i) => {
+  h += "<h3>Tất cả bài học</h3><p class=\"small mute\">Mỗi bài 10 từ, xếp theo 44 âm giọng Mỹ: âm dễ trước, âm người Việt hay sai sau.</p><div class=\"list\">" + LESSONS.map((L, i) => {
     const done = S.done.includes(i), next = i === nl, lock = !done && !next;
-    return '<button type="button" class="li ' + (done ? "done" : next ? "next" : "lock") + '" ' + (lock ? 'aria-disabled="true" data-lock="1"' : 'data-start="' + i + '"') + '><span class="n">' + (i + 1) + '</span><span class="tx"><b>' + esc(L.t) + "</b><span>" + esc(L.w.map(x => x[0]).join(", ")) + "</span></span><span class=\"small mute\">" + (done ? "Học lại" : next ? "Tiếp theo" : "") + "</span></button>";
+    return '<button type="button" class="li ' + (done ? "done" : next ? "next" : "lock") + '" ' + (lock ? 'aria-disabled="true" data-lock="1"' : 'data-start="' + i + '"') + '><span class="n">' + (i + 1) + '</span><span class="tx"><b>' + esc(L.t) + "</b><span>" + esc(L.w.map(x => x[0]).join(", ")) + "</span></span><span class=\"small mute\">" + (done ? "Học lại" : next ? "Tiếp theo" : (n => n ? "Đã biết " + n + "/" + L.w.length : "")(L.w.filter(x => S.words[x[0].toLowerCase()]).length)) + "</span></button>";
   }).join("") + "</div>";
   h += settingsHTML();
   return h;
@@ -743,33 +750,41 @@ function settingsHTML() {
     '<textarea id="code" placeholder="HOCAV1:..."></textarea><div class="row"><button type="button" class="btn" data-exp="1">Lấy mã tiến độ</button><button type="button" class="btn" data-imp="1">' + (importArm ? "Bấm lần nữa để thay tiến độ" : "Nhập mã") + "</button></div>" +
     '<p class="small mute">Tiến độ lưu ngay trên điện thoại này.</p>' +
     '<div class="row"><button type="button" class="btn" data-place="1">Kiểm tra lại vốn từ</button></div>' +
-    '<p class="small mute">Danh sách 721 từ: NGSL-Spoken 1.2 của Browne và Culligan, giấy phép CC BY-SA 4.0. Giọng đọc tự nhiên: Kokoro, giấy phép Apache-2.0. Bộ chấm âm: speako-phoneme-recognizer, Apache-2.0.</p>' +
+    '<p class="small mute">Danh sách ' + ALLW.length + ' từ: NGSL-Spoken 1.2 và NGSL 1.2 của Browne, Culligan và Phillips, giấy phép CC BY-SA 4.0. Cách đọc theo CMUdict. Giọng đọc tự nhiên: Kokoro, giấy phép Apache-2.0. Bộ chấm âm: speako-phoneme-recognizer, Apache-2.0.</p>' +
     '<button type="button" class="btn" id="reset" style="color:var(--bad)">' + (resetArm ? "Bấm lần nữa để xóa hết tiến độ" : "Học lại từ đầu") + "</button></details>";
 }
 
 /* ---------- Một buổi học ---------- */
 function startLesson(li) {
-  U.L = {li, step: "w", i: 0, qi: 0, qs: [], right: 0, wrong: [], answered: false};
+  U.L = {li, step: LESSONS[li].a ? "a" : "w", i: 0, qi: 0, qs: [], right: 0, wrong: [], answered: false};
   render();
 }
 function lessonView() {
   const L = U.L, D = LESSONS[L.li], newSet = new Set(D.w.map(x => x[0].toLowerCase()));
-  const steps = D.c ? [["w", "1. Từ mới"], ["c", "2. Cụm câu"], ["s", "3. Câu"], ["q", "4. Kiểm tra"]] : [["w", "1. Từ mới"], ["s", "2. Câu"], ["q", "3. Kiểm tra"]];
+  const steps = (D.a ? [["a", "Âm"]] : []).concat(D.c ? [["w", "Từ mới"], ["c", "Cụm câu"], ["s", "Câu"], ["q", "Kiểm tra"]] : [["w", "Từ mới"], ["s", "Câu"], ["q", "Kiểm tra"]]).map((x, i) => [x[0], (i + 1) + ". " + x[1]]);
+  const last = D.w.length - 1;
   let h = '<div class="bar"><button type="button" class="back" data-exit="L">‹ Thoát</button><b>Bài ' + (L.li + 1) + ": " + esc(D.t) + "</b></div>" +
     '<div class="steps">' + steps.map(s => '<span class="' + (s[0] === L.step ? "on" : "") + '">' + s[1] + "</span>").join("") + "</div>";
-  if (L.step === "w") {
+  if (L.step === "a") {
+    const P = PAS[D.a] || {s: D.a};
+    h += '<div class="card" style="text-align:center"><p class="mute">Âm của bài này</p><div class="score ipa">/' + esc(P.s) + '/</div>' +
+      (P.ex ? '<p>Ví dụ: <button type="button" class="word" data-say="' + esc(P.ex) + '">' + esc(P.ex) + '</button></p><div class="row" style="justify-content:center"><button type="button" class="btn blue" data-say="' + esc(P.ex) + '">' + ICON.spk + 'Nghe từ ví dụ</button><button type="button" class="btn" data-slow="' + esc(P.ex) + '">Nghe chậm</button></div>' : "") + "</div>";
+    if (P.tip) h += '<div class="card"><b>Cách đọc:</b> ' + esc(P.tip) + (P.err ? '<p class="small mute" style="margin-top:8px"><b>Người Việt hay sai:</b> ' + esc(P.err) + "</p>" : "") + "</div>";
+    h += '<p class="small mute">' + D.w.length + ' từ dưới đây đều có âm /' + esc(P.s) + '/. Nghe kỹ âm này trong từng từ.</p>';
+    h += '<div class="row"><button type="button" class="btn pri wide" data-lnav="1">Học ' + D.w.length + ' từ ›</button></div>';
+  } else if (L.step === "w") {
     const w = WBY[D.w[L.i][0].toLowerCase()];
     h += '<div class="dots">' + D.w.map((x, i) => '<i class="' + (i <= L.i ? "on" : "") + '"></i>').join("") + "</div>";
     h += '<p class="mute small">Bấm vào từ hoặc nút Nghe, rồi đọc to theo 3 lần. Bấm từng âm để xem cách đặt miệng.</p>';
     h += wordCard(w, "wc");
-    h += '<div class="row"><button type="button" class="btn" data-lnav="-1"' + (L.i === 0 ? " disabled" : "") + '>‹ Trước</button><button type="button" class="btn pri" data-lnav="1">' + (L.i === 4 ? (D.c ? "Sang cụm câu ›" : "Sang phần câu ›") : "Từ tiếp ›") + "</button></div>";
+    h += '<div class="row"><button type="button" class="btn" data-lnav="-1"' + (L.i === 0 && !D.a ? " disabled" : "") + '>‹ Trước</button><button type="button" class="btn pri" data-lnav="1">' + (L.i === last ? (D.c ? "Sang cụm câu ›" : "Sang phần câu ›") : "Từ tiếp ›") + "</button></div>";
   } else if (L.step === "c") {
     h += chunkHTML(D.c, newSet);
     h += '<div class="row"><button type="button" class="btn" data-lnav="-1">‹ Trước</button><button type="button" class="btn pri" data-lnav="1">Sang phần câu ›</button></div>';
   } else if (L.step === "s") {
     const s = D.s[L.i];
     h += '<div class="dots">' + D.s.map((x, i) => '<i class="' + (i <= L.i ? "on" : "") + '"></i>').join("") + "</div>";
-    h += '<p class="mute small">Câu ' + (L.i + 1) + "/" + D.s.length + ". Chỉ dùng từ anh đã học, từ nền vàng là từ mới hôm nay. Bấm một từ để nghe riêng từ đó.</p>";
+    h += '<p class="mute small">Câu ' + (L.i + 1) + "/" + D.s.length + ". Từ nền vàng là từ mới hôm nay. Bấm một từ để nghe riêng từ đó.</p>";
     h += '<div class="card"><div class="sent">' + sentHTML(s[0], newSet) + '</div><div class="vi">' + esc(s[1]) + "</div>" +
       '<div class="row" style="margin-top:14px"><button type="button" class="btn blue" data-say="' + esc(s[0]) + '">' + ICON.spk + 'Nghe</button><button type="button" class="btn" data-slow="' + esc(s[0]) + '">Nghe chậm</button>' +
       '<button type="button" class="btn" data-mic="' + esc(s[0]) + '" data-label="Nói theo">' + ICON.mic + "<span>Nói theo</span></button>" + shadowBtn(s[0]) + "</div><div class=\"heard\" data-out></div></div>";
@@ -784,7 +799,7 @@ function lessonView() {
     const total = L.qs.filter(q => !q.retry).length, firstRight = Math.max(0, total - L.wrong.length), pct = Math.round(firstRight / total * 100);
     h += '<div class="card" style="text-align:center"><p class="mute">Kết quả kiểm tra</p><div class="score">' + pct + '%</div><p>' + firstRight + "/" + total + " câu đúng ngay lần đầu</p>" +
       "<p>" + (pct >= 80 ? "Giỏi lắm anh! Bài này anh nắm chắc rồi." : "Không sao, các từ sai sẽ được ưu tiên ôn lại ngày mai.") + "</p></div>";
-    h += '<div class="card"><b>Lịch ôn của 5 từ này</b><div class="list" style="margin-top:8px">' + D.w.map(x => {
+    h += '<div class="card"><b>Lịch ôn của ' + D.w.length + ' từ này</b><div class="list" style="margin-top:8px">' + D.w.map(x => {
       const k = x[0].toLowerCase(), r = S.words[k];
       return '<div class="li"><span class="tx"><b>' + spell(WBY[k]) + "</b><span>" + esc(WBY[k].vi) + '</span></span><span class="small ' + (r && r.t ? "" : "mute") + '">' + (r && r.t ? "Sai, ôn " : "Ôn ") + niceDate(r ? r.d : addDays(today(), 1)) + "</span></div>";
     }).join("") + "</div></div>";
@@ -794,15 +809,18 @@ function lessonView() {
 }
 function lessonNav(d) {
   const L = U.L, D = LESSONS[L.li];
-  if (L.step === "w") {
+  const last = D.w.length - 1;
+  if (L.step === "a") {
+    if (d > 0) { L.step = "w"; L.i = 0; }
+  } else if (L.step === "w") {
     L.i += d;
-    if (L.i < 0) L.i = 0;
-    if (L.i > 4) { L.step = D.c ? "c" : "s"; L.i = 0; }
+    if (L.i < 0) { if (D.a) { L.step = "a"; } L.i = 0; }
+    if (L.i > last) { L.step = D.c ? "c" : "s"; L.i = 0; }
   } else if (L.step === "c") {
-    if (d > 0) { L.step = "s"; L.i = 0; } else { L.step = "w"; L.i = 4; }
+    if (d > 0) { L.step = "s"; L.i = 0; } else { L.step = "w"; L.i = last; }
   } else if (L.step === "s") {
     L.i += d;
-    if (L.i < 0) { if (D.c) { L.step = "c"; L.i = 0; } else { L.step = "w"; L.i = 4; } }
+    if (L.i < 0) { if (D.c) { L.step = "c"; L.i = 0; } else { L.step = "w"; L.i = last; } }
     else if (L.i >= D.s.length) {
       L.step = "q"; L.qi = 0; L.answered = false; L.right = 0; L.wrong = [];
       const ks = D.w.map(x => x[0].toLowerCase());
@@ -827,6 +845,7 @@ function finishLesson() {
     else if (bad) grade(k, false);
   });
   if (!S.done.includes(L.li)) S.done.push(L.li);
+  if (S.placed) S.placed.seen = 1;
   markActive(); save();
   L.step = "r"; render();
 }
@@ -1162,10 +1181,10 @@ function talkMic(btn) {
 
 /* ---------- Kiểm tra vốn từ ---------- */
 function startPlace() {
-  const nb = Math.ceil(LESSONS.length / 10), per = nb <= 6 ? 5 : 3;
+  const NPL = Math.max(...ALLW.map(w => w.pl)) + 1, nb = Math.ceil(NPL / 10), per = nb <= 6 ? 5 : 3;
   let real = [];
   for (let b = 0; b < nb; b++) {
-    const pool = ALLW.filter(w => Math.floor(w.li / 10) === b);
+    const pool = ALLW.filter(w => Math.floor(w.pl / 10) === b);
     shuffle(pool).slice(0, per).forEach(w => real.push({k: w.en.toLowerCase(), b}));
   }
   const items = real.slice();
@@ -1188,12 +1207,13 @@ function placeView() {
     const R = P.res;
     h += '<div class="card" style="text-align:center"><p class="mute">Anh biết khoảng</p><div class="score">' + R.est + '</div><p>trong ' + ALLW.length + " từ hay dùng nhất khi nói chuyện</p></div>";
     if (P.fa >= 3) h += '<div class="card"><b>Lưu ý:</b> anh bấm Biết ' + P.fa + " lần cho từ không có thật, nên em đã trừ bớt. Kết quả có thể chưa sát, anh làm lại khi rảnh nhé.</div>";
-    h += '<div class="card">' + (R.start >= LESSONS.length ? "Anh đã biết gần hết các từ trong app. Em cho anh ôn nhẹ, từ nào quên thì học lại." :
-      R.start > 0 ? "Em đề xuất anh bắt đầu từ <b>bài " + (R.start + 1) + "</b>. Từ ở các bài trước em chỉ cho ôn nhẹ, từ nào anh bấm Không biết thì ôn ngay ngày mai." :
+    const kn = ALLW.filter(w => w.pl < R.start).length;
+    h += '<div class="card">' + (R.start >= P.nb * 10 ? "Anh đã biết gần hết các từ trong app. Em cho anh ôn nhẹ, từ nào quên thì học lại." :
+      R.start > 0 ? "Em đề xuất đánh dấu <b>" + kn + " từ thông dụng nhất</b> là đã biết, chỉ ôn nhẹ. Bài nào anh biết hết từ thì tính là xong. Từ nào anh bấm Không biết thì ôn ngay ngày mai." :
       "Em đề xuất anh học từ <b>bài 1</b> để chắc phần nền.") + "</div>";
-    const st = Math.min(R.start, LESSONS.length);
-    h += '<button type="button" class="btn pri wide" data-papply="' + st + '">' + (st > 0 ? (st >= LESSONS.length ? "Đồng ý, ôn nhẹ tất cả" : "Bắt đầu từ bài " + (st + 1)) : "Bắt đầu học bài 1") + "</button>";
-    if (st > 0) h += '<div class="row" style="margin-top:10px"><button type="button" class="btn" data-papply="0">Vẫn học từ bài 1</button><button type="button" class="btn" data-place="1">Làm lại</button></div>';
+    const st = R.start;
+    h += '<button type="button" class="btn pri wide" data-papply="' + st + '">' + (st > 0 ? (st >= P.nb * 10 ? "Đồng ý, ôn nhẹ tất cả" : "Đồng ý, ôn nhẹ " + kn + " từ này") : "Bắt đầu học bài 1") + "</button>";
+    if (st > 0) h += '<div class="row" style="margin-top:10px"><button type="button" class="btn" data-papply="0">Không, học hết từ đầu</button><button type="button" class="btn" data-place="1">Làm lại</button></div>';
     return h;
   }
   const n = P.items.length;
@@ -1253,23 +1273,22 @@ function placeCalc(P) {
     const a = P.ans.filter(x => x.b === b);
     const h = a.length ? a.filter(x => x.known).length / a.length : 0;
     const p = Math.max(0, (h - f) / (1 - f));
-    est += p * ALLW.filter(w => Math.floor(w.li / 10) === b).length;
+    est += p * ALLW.filter(w => Math.floor(w.pl / 10) === b).length;
     if (start < 0 && p < 0.8) start = b * 10;
   }
-  if (start < 0) start = LESSONS.length;
+  if (start < 0) start = P.nb * 10;
   return {est: Math.round(est), start};
 }
 function hashN(s) { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }
 function placeApply(start) {
   const P = U.P, unk = new Set((P ? P.ans : []).filter(x => !x.known).map(x => x.k));
-  for (let li = 0; li < Math.min(start, LESSONS.length); li++) {
-    LESSONS[li].w.forEach(x => {
-      const k = x[0].toLowerCase();
-      if (S.words[k]) return;
-      S.words[k] = unk.has(k) ? {b: 0, d: addDays(today(), 1), n: 0, w: 0, t: true} : {b: 2, d: addDays(today(), 7 + hashN(k) % 14), n: 0, w: 0, t: false};
-    });
-    if (!S.done.includes(li)) S.done.push(li);
-  }
+  ALLW.forEach(w => {
+    if (w.pl >= start) return;
+    const k = w.en.toLowerCase();
+    if (S.words[k]) return;
+    S.words[k] = unk.has(k) ? {b: 0, d: addDays(today(), 1), n: 0, w: 0, t: true} : {b: 2, d: addDays(today(), 7 + hashN(k) % 14), n: 0, w: 0, t: false};
+  });
+  syncDone();
   S.placed = {d: today(), est: P && P.res ? P.res.est : 0, start};
   U.P = null; save(); render();
   toast(start > 0 ? "Em đã xếp lịch ôn nhẹ cho các từ anh đã biết." : "Bắt đầu từ bài 1 nhé anh.");
