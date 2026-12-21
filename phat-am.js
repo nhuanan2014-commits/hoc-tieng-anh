@@ -33,6 +33,7 @@
   function soundCard(x) {
     return '<div class="card"><div class="row" style="justify-content:space-between"><span class="pa-ipa">/' + esc(x.s) + '/</span>' +
       '<span class="row" style="flex:0 0 auto;font-size:20px;font-weight:700">' + esc(x.ex) + ' ' + spk(x.ex) + '</span></div>' +
+      (window.am44Url && am44Url(x.s) ? '<button type="button" class="btn blue wide" data-pa="snd" data-t="' + esc(x.s) + '">🔊 Nghe âm /' + esc(x.s) + '/</button>' : "") +
       '<div class="pa-tag">Cách đặt miệng</div><div>' + esc(x.tip) + '</div>' +
       '<div class="pa-tag">Lỗi hay gặp</div><div>' + esc(x.err) + '</div>' +
       '<div class="pa-tag">3 từ thông dụng</div>' + x.w.map(w => '<div class="pa-w"><span>' + esc(w[0]) + '</span>' + spk(w[0]) + '</div>').join("") +
@@ -92,6 +93,7 @@
   document.addEventListener("click", e => {
     const b = e.target.closest("[data-pa]"); if (!b) return;
     const a = b.dataset.pa;
+    if (a === "snd") { if (window.playAm44) playAm44(b.dataset.t); return; }
     if (a === "say") { say(b.dataset.t); return; }
     const p = prog();
     if (a === "day") { const d = +b.dataset.d; view = d === p.d ? null : d; Q = null; }

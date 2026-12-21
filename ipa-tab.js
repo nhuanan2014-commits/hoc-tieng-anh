@@ -31,6 +31,7 @@
   function stop() {
     st.tok++; clearTimeout(st.timer); st.timer = null;
     if (window.speechSynthesis) speechSynthesis.cancel();
+    if (window.am44Cur) { try { am44Cur.onended = am44Cur.onerror = null; am44Cur.pause(); } catch (e) {} }
     if (st.live) { st.live = null; st.step = 0; paintLive(); }
   }
   function paintLive() {
@@ -45,7 +46,8 @@
     const word = () => { if (t !== st.tok || !root || !root.isConnected) return stop(); st.step = 2; paintLive(); warn(IPA_44_ITEMS.speak(it.word, st.rate, done)); };
     if (mode === "word") return word();
     st.step = 1; paintLive();
-    warn(IPA_44_ITEMS.speak(it.ttsSound, st.rate, mode === "seq" ? () => { if (t === st.tok) st.timer = setTimeout(word, 800); } : done));
+    const after = mode === "seq" ? () => { if (t === st.tok) st.timer = setTimeout(word, 800); } : done;
+    warn((window.playAm44 && playAm44(it.ipa, after, st.rate)) || IPA_44_ITEMS.speak(it.ttsSound, st.rate, after));
   }
 
   function card(it) {
@@ -66,7 +68,7 @@
     paintLive();
   }
   function mount() {
-    root.innerHTML = "<h2>44 âm IPA</h2><p class=\"mute\">Nghe âm đơn lẻ trước, rồi nghe từ ví dụ. Bấm \"Nghe nối tiếp\" để nghe cả hai. Giọng đọc của điện thoại chỉ phát gần đúng âm đơn lẻ, nên nghe từ ví dụ là chính.</p>" +
+    root.innerHTML = "<h2>44 âm IPA</h2><p class=\"mute\">Nghe âm đơn lẻ trước, rồi nghe từ ví dụ. Bấm \"Nghe nối tiếp\" để nghe cả hai. Âm đơn lẻ là giọng đọc tạo sẵn kiểu Mỹ; các âm /ɒ/, /ɪə/, /eə/, /ʊə/ phát theo cách đọc Mỹ (/ɑː/, /ɪr/, /er/, /ʊr/).</p>" +
       '<div class="ix-top">' + Object.keys(GR).map(g => '<button type="button" class="ix-btn' + (st.g === g ? " on" : "") + '" data-ix="grp" data-g="' + g + '">' + GR[g] + "</button>").join("") + "</div>" +
       '<div class="ix-top">Tốc độ: <button type="button" class="ix-btn' + (st.rate === 0.7 ? " on" : "") + '" data-ix="rate" data-r="0.7">Chậm</button><button type="button" class="ix-btn' + (st.rate === 0.9 ? " on" : "") + '" data-ix="rate" data-r="0.9">Vừa</button></div>' +
       '<input class="ix-search" type="search" placeholder="Tìm theo IPA, từ hoặc cách đọc" value="' + esc(st.q) + '"><div class="ix-list"></div>';
