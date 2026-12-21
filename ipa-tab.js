@@ -47,6 +47,7 @@
     if (mode === "word") return word();
     st.step = 1; paintLive();
     const after = mode === "seq" ? () => { if (t === st.tok) st.timer = setTimeout(word, 800); } : done;
+    if (window.am44Sym && !AM44[am44Sym(it.ipa)]) { st.step = 2; paintLive(); return warn(playAm44(it.ipa, done, st.rate) || IPA_44_ITEMS.speak(it.word, st.rate, done)); } /* âm chưa có ghi âm người thật: nghe từ ví dụ giọng tự nhiên */
     warn((window.playAm44 && playAm44(it.ipa, after, st.rate)) || IPA_44_ITEMS.speak(it.ttsSound, st.rate, after));
   }
 
@@ -68,7 +69,7 @@
     paintLive();
   }
   function mount() {
-    root.innerHTML = "<h2>44 âm IPA</h2><p class=\"mute\">Nghe âm đơn lẻ trước, rồi nghe từ ví dụ. Bấm \"Nghe nối tiếp\" để nghe cả hai. Âm đơn lẻ là giọng đọc tạo sẵn kiểu Mỹ; các âm /ɒ/, /ɪə/, /eə/, /ʊə/ phát theo cách đọc Mỹ (/ɑː/, /ɪr/, /er/, /ʊr/).</p>" +
+    root.innerHTML = "<h2>44 âm IPA</h2><p class=\"mute\">Nghe âm đơn lẻ trước, rồi nghe từ ví dụ. Bấm \"Nghe nối tiếp\" để nghe cả hai. Âm đơn lẻ là ghi âm người thật (Wikimedia Commons). Âm đôi và các âm /ɜː/, /ɪə/, /eə/, /ʊə/ chưa có ghi âm riêng nên phát từ ví dụ.</p>" +
       '<div class="ix-top">' + Object.keys(GR).map(g => '<button type="button" class="ix-btn' + (st.g === g ? " on" : "") + '" data-ix="grp" data-g="' + g + '">' + GR[g] + "</button>").join("") + "</div>" +
       '<div class="ix-top">Tốc độ: <button type="button" class="ix-btn' + (st.rate === 0.7 ? " on" : "") + '" data-ix="rate" data-r="0.7">Chậm</button><button type="button" class="ix-btn' + (st.rate === 0.9 ? " on" : "") + '" data-ix="rate" data-r="0.9">Vừa</button></div>' +
       '<input class="ix-search" type="search" placeholder="Tìm theo IPA, từ hoặc cách đọc" value="' + esc(st.q) + '"><div class="ix-list"></div>';

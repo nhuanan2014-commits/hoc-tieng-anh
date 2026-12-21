@@ -752,7 +752,7 @@ function settingsHTML() {
     '<textarea id="code" placeholder="HOCAV1:..."></textarea><div class="row"><button type="button" class="btn" data-exp="1">Lấy mã tiến độ</button><button type="button" class="btn" data-imp="1">' + (importArm ? "Bấm lần nữa để thay tiến độ" : "Nhập mã") + "</button></div>" +
     '<p class="small mute">Tiến độ lưu ngay trên điện thoại này.</p>' +
     '<div class="row"><button type="button" class="btn" data-place="1">Kiểm tra lại vốn từ</button></div>' +
-    '<p class="small mute">Danh sách ' + ALLW.length + ' từ: NGSL-Spoken 1.2 và NGSL 1.2 của Browne, Culligan và Phillips, giấy phép CC BY-SA 4.0. Cách đọc theo CMUdict. Giọng đọc tự nhiên: Kokoro, giấy phép Apache-2.0. Bộ chấm âm: speako-phoneme-recognizer, Apache-2.0.</p>' +
+    '<p class="small mute">Danh sách ' + ALLW.length + ' từ: NGSL-Spoken 1.2 và NGSL 1.2 của Browne, Culligan và Phillips, giấy phép CC BY-SA 4.0. Cách đọc theo CMUdict. Giọng đọc tự nhiên: Kokoro, giấy phép Apache-2.0. Âm mẫu 34 âm: ghi âm người thật trên Wikimedia Commons (CC BY-SA, CC0, public domain). Bộ chấm âm: speako-phoneme-recognizer, Apache-2.0.</p>' +
     '<button type="button" class="btn" id="reset" style="color:var(--bad)">' + (resetArm ? "Bấm lần nữa để xóa hết tiến độ" : "Học lại từ đầu") + "</button></details>";
 }
 
@@ -770,7 +770,7 @@ function lessonView() {
   if (L.step === "a") {
     const P = PAS[D.a] || {s: D.a};
     h += '<div class="card" style="text-align:center"><p class="mute">Âm của bài này</p><div class="score ipa">/' + esc(P.s) + '/</div>' +
-      (window.am44Url && am44Url(P.s) ? '<div class="row" style="justify-content:center;margin-bottom:10px"><button type="button" class="btn pri" data-am44="' + esc(P.s) + '">' + ICON.spk + 'Nghe âm /' + esc(P.s) + '/</button></div>' : "") +
+      (window.am44Url && am44Url(P.s) ? '<div class="row" style="justify-content:center;margin-bottom:10px"><button type="button" class="btn pri" data-am44="' + esc(P.s) + '">' + ICON.spk + esc(am44Label(P.s)) + '</button></div>' : "") +
       (P.ex ? '<p>Ví dụ: <button type="button" class="word" data-say="' + esc(P.ex) + '">' + esc(P.ex) + '</button></p><div class="row" style="justify-content:center"><button type="button" class="btn blue" data-say="' + esc(P.ex) + '">' + ICON.spk + 'Nghe từ ví dụ</button><button type="button" class="btn" data-slow="' + esc(P.ex) + '">Nghe chậm</button></div>' : "") + "</div>";
     if (P.tip) h += '<div class="card"><b>Cách đọc:</b> ' + esc(P.tip) + (P.err ? '<p class="small mute" style="margin-top:8px"><b>Người Việt hay sai:</b> ' + esc(P.err) + "</p>" : "") + "</div>";
     h += '<p class="small mute">' + D.w.length + ' từ dưới đây đều có âm /' + esc(P.s) + '/. Nghe kỹ âm này trong từng từ.</p>';
@@ -957,7 +957,7 @@ function soundView() {
     const kind = s.k === "v1" ? "Nguyên âm đơn" : s.k === "v2" ? "Nguyên âm đôi" : "Phụ âm";
     h += '<div class="card" id="sdet"><div class="row"><div class="big-ipa ' + (s.k === "c" ? "c" : "v") + '">/' + esc(s.s) + "/</div><div style=\"flex:1\"><b>" + kind + "</b>" + (s.us ? '<br><span class="small mute">Giọng Mỹ viết /' + esc(s.us) + "/</span>" : "") + '</div></div>' +
       '<p style="margin-top:10px">Đọc gần giống: <b>' + esc(s.vi) + "</b></p><p><b>Cách đặt miệng:</b> " + esc(s.tip) + "</p>" +
-      (window.am44Url && am44Url(s.s) ? '<div class="row"><button type="button" class="btn pri" data-am44="' + esc(s.s) + '">' + ICON.spk + 'Nghe âm /' + esc(s.s) + '/</button></div>' : "") +
+      (window.am44Url && am44Url(s.s) ? '<div class="row"><button type="button" class="btn pri" data-am44="' + esc(s.s) + '">' + ICON.spk + esc(am44Label(s.s)) + '</button></div>' : "") +
       '<p class="mute small">Từ mẫu, bấm để nghe:</p><div class="row">' + s.ex.map(e => '<button type="button" class="btn" data-say="' + esc(e) + '">' + ICON.spk + esc(e) + "</button>").join("") + "</div>" +
       '<p class="mute small" style="margin-top:12px">Cặp từ dễ nhầm, nghe xem khác nhau chỗ nào:</p><div class="row">' + s.p.map(e => '<button type="button" class="btn" data-slow="' + esc(e) + '">' + esc(e) + "</button>").join('<span class="mute">và</span>') + "</div>" +
       '<div class="row" style="margin-top:12px"><button type="button" class="btn blue" data-mic="' + esc(s.ex[0]) + '" data-label="Nói thử: ' + esc(s.ex[0]) + '">' + ICON.mic + "<span>Nói thử: " + esc(s.ex[0]) + "</span></button><button type=\"button\" class=\"btn\" data-weak=\"" + esc(s.s) + "\">Luyện âm này</button></div><div class=\"heard\" data-out></div></div>";
