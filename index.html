@@ -237,7 +237,7 @@ function niceDate(s) { const n = dayDiff(today(), s); if (n <= 0) return "hôm n
 
 /* ---------- Lưu tiến độ ---------- */
 const KEY = "hocav.v1";
-const blank = () => ({v: 3, words: {}, done: [], streak: {n: 0, last: ""}, quiz: [], rate: 0.9, voice: "auto", up: 0, ph: {}, pm: "", pmLater: "", pmCrash: 0, nat: true, placed: null});
+const blank = () => ({v: 4, words: {}, done: [], streak: {n: 0, last: ""}, quiz: [], rate: 0.9, voice: "auto", up: 0, ph: {}, pm: "", pmLater: "", pmCrash: 0, nat: true, placed: null});
 let S = blank();
 try { const raw = localStorage.getItem(KEY); if (raw) { const o = JSON.parse(raw); if (!o.v || o.v < 2) o.v = 1; S = Object.assign(blank(), o); } } catch (e) {}
 // Bản cũ có 20 bài khác: giữ lại từ nào còn trong bài mới, bỏ đánh dấu bài.
@@ -248,9 +248,9 @@ function fitData() {
   S.done = (S.done || []).filter(i => Number.isInteger(i) && i >= 0 && i < LESSONS.length);
 }
 if (S.v < 2) { fitData(); S.done = []; S.v = 2; }
-// Bản 3: bài xếp lại theo 44 âm, bài nào anh đã học đủ từ thì tính là xong.
+// Bản 3-4: bài xếp theo 44 âm (bản 4 thêm bài đợt 2), bài nào anh đã học đủ từ thì tính là xong.
 function syncDone() { S.done = LESSONS.map((L, i) => i).filter(i => LESSONS[i].w.every(x => S.words[x[0].toLowerCase()])); }
-if (S.v < 3) { fitData(); syncDone(); S.v = 3; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+if (S.v < 4) { fitData(); syncDone(); S.v = 4; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 function save() {
   S.up = Date.now();
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
@@ -562,7 +562,7 @@ function weakCard() {
 
 /* ---------- Chuyển tiến độ ---------- */
 let importArm = false;
-function exportCode() { const o = JSON.parse(JSON.stringify(S)); return "HOCAV1:" + btoa(unescape(encodeURIComponent(JSON.stringify({v: 3, words: o.words, done: o.done, streak: o.streak, quiz: o.quiz, ph: o.ph, up: o.up, placed: o.placed})))); }
+function exportCode() { const o = JSON.parse(JSON.stringify(S)); return "HOCAV1:" + btoa(unescape(encodeURIComponent(JSON.stringify({v: 4, words: o.words, done: o.done, streak: o.streak, quiz: o.quiz, ph: o.ph, up: o.up, placed: o.placed})))); }
 function importCode(code) {
   const m = String(code).trim().match(/HOCAV1:([A-Za-z0-9+/=]+)/);
   if (!m) throw new Error("Mã không đúng");
@@ -572,7 +572,7 @@ function importCode(code) {
   if (o.ph) S.ph = o.ph;
   if (!o.v || o.v < 2) S.done = [];
   fitData();
-  if (!o.v || o.v < 3) syncDone();
+  if (!o.v || o.v < 4) syncDone();
   save();
 }
 
