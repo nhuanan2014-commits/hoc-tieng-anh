@@ -727,7 +727,7 @@ function homeView() {
   } else {
     h += '<section class="hero"><div class="lab">Đã học hết ' + LESSONS.length + ' bài</div><h2>Anh đã học ' + ALLW.length + ' từ</h2><p>Giờ mỗi ngày anh ôn từ đến hạn và luyện mẫu câu nhé.</p></section>';
   }
-  h += '<div class="card"><div class="row"><div style="flex:1"><b style="font-size:20px">Chạy bộ: nghe từ vựng</b><p class="mute small">Bấm một lần là app tự đọc liền từng từ: tiếng Anh, nghĩa tiếng Việt, câu ví dụ. Đeo tai nghe, rảnh tay.</p></div><button type="button" class="btn blue" data-run="1">Mở</button></div></div>';
+  h += '<div class="card"><div class="row"><div style="flex:1"><b style="font-size:20px">Chạy bộ: nghe từ vựng</b><p class="mute small">Bấm một lần là app tự đọc liền từng từ: tiếng Anh, nghĩa tiếng Việt, câu ví dụ. Đeo tai nghe, rảnh tay.</p></div><button type="button" class="btn blue" data-run="1">' + (RUN.on ? "Đang nghe" : "Mở") + '</button></div></div>';
   h += modelCard("home") + weakCard();
   h += '<div class="card"><div class="row"><div style="flex:1"><b style="font-size:20px">' + (due ? due + " từ cần ôn hôm nay" : "Hôm nay chưa có từ cần ôn") + '</b><p class="mute small">' +
     (due ? "Ôn đúng lúc sắp quên giúp nhớ lâu. Nên ôn trước khi học bài mới." : learned ? "Từ đã học sẽ tự quay lại sau 1, 3, 7 ngày." : "Học xong bài 1, từ sẽ quay lại ôn vào ngày mai.") +
@@ -1334,7 +1334,31 @@ function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add
 
 /* ---------- Chạy bộ: tự đọc liền từ vựng, rảnh tay ---------- */
 const RUNDEF = {li: 0, n: 5, pos: 0, rep: 2, vi: true, sen: true, senVi: false, gap: 2, rate: 0.9, loop: true};
-const RUN = {on: false, paused: false, list: [], i: 0, step: 0, steps: [], tok: 0, timer: 0, dog: 0, aud: null, vid: null, lock: null, dark: false};
+const RUN = {on: false, paused: false, nat: false, list: [], i: 0, step: 0, steps: [], tok: 0, timer: 0, dog: 0, aud: null, vid: null, lock: null, dark: false};
+// App cài trên điện thoại (bản mới): dịch vụ của app tự đọc, tắt màn hình vẫn nghe
+const RNAT = (() => { try { const A = window.HocAVNative; return A && A.runSupported && A.runSupported() ? A : null; } catch (e) { return null; } })();
+function runNatSend() {
+  const R = runCfg(), A = window.AUD, ev = enVoice(), vv = viVoices()[0];
+  const items = RUN.list.map(w => ({title: w.en + " · " + w.vi, sub: "Chạy bộ · Bài " + (w.li + 1), steps: runSteps(w).filter(s => s.k === "en" || vv).map((s, k, all) => {
+    const id = s.k === "en" && A && S.nat !== false && A[AKEY(s.t)];
+    return {t: s.t, lang: s.k === "vi" ? (vv ? vv.lang : "vi-VN") : (ev ? ev.lang : "en-US"), v: s.k === "vi" ? (vv ? vv.name : "") : (ev ? ev.name : ""),
+      u: id ? new URL("audio/" + id + ".ogg", location.href).href : "", r: s.k === "vi" ? Math.min(1.2, R.rate * 1.05) : R.rate * (s.s ? 1 : 0.9), ur: R.rate / 0.9, p: k === all.length - 1 ? R.gap : s.p};
+  })}));
+  RNAT.runStart(JSON.stringify({i: RUN.i, loop: R.loop, items}));
+}
+window.__hocavRun = (type, i, paused) => {
+  if (type === "stop") { if (RUN.nat && RUN.on) { RUN.on = false; RUN.paused = false; RUN.nat = false; if (U.RUN) render(true); } return; }
+  const was = RUN.on;
+  RUN.on = true; RUN.nat = true; RUN.paused = !!paused;
+  if (!RUN.list.length) RUN.list = runList();
+  RUN.i = Math.max(0, Math.min(RUN.list.length - 1, i));
+  runCfg().pos = RUN.i; save();
+  if (!was && U.RUN) render(true); else runShow();
+};
+function runNatResume() {
+  if (!RNAT || !RNAT.runState) return;
+  try { const st = JSON.parse(RNAT.runState() || "{}"); if (st.on) { RUN.list = runList(); U.tab = "learn"; U.RUN = true; window.__hocavRun("pos", st.i | 0, !!st.paused); } } catch (e) {}
+}
 function runCfg() { S.run = Object.assign({}, RUNDEF, S.run || {}); return S.run; }
 function runList() {
   const R = runCfg(), end = R.n > 0 ? Math.min(LESSONS.length, R.li + R.n) : LESSONS.length, out = [];
@@ -1410,6 +1434,12 @@ function runStart() {
   RUN.list = runList();
   if (!RUN.list.length) return;
   RUN.i = Math.min(runCfg().pos || 0, RUN.list.length - 1);
+  if (RNAT) {
+    stopAudio(); RUN.on = true; RUN.nat = true; RUN.paused = false; runCfg().pos = RUN.i; save();
+    runNatSend(); render(true);
+    if (runCfg().vi && !viVoices().length) toast("Máy chưa có giọng tiếng Việt nên em bỏ qua phần nghĩa. Cách cài xem ở dưới.");
+    return;
+  }
   RUN.on = true; RUN.paused = false;
   stopAudio(); runClear(); runAwake(true); runMedia();
   if (runCfg().vi && !viVoices().length) toast("Máy chưa có giọng tiếng Việt nên em bỏ qua phần nghĩa. Cách cài xem ở dưới.");
@@ -1417,6 +1447,7 @@ function runStart() {
 }
 function runPause(p) {
   if (!RUN.on) return;
+  if (RUN.nat) { RUN.paused = p; RNAT.runCmd(p ? "pause" : "play"); runShow(); return; }
   RUN.paused = p; runClear();
   if (p) { try { navigator.mediaSession && (navigator.mediaSession.playbackState = "paused"); } catch (e) {} }
   else { RUN.step = 0; try { navigator.mediaSession && (navigator.mediaSession.playbackState = "playing"); } catch (e) {} runGo(); }
@@ -1424,12 +1455,14 @@ function runPause(p) {
 }
 function runJump(d) {
   if (!RUN.on) { const R = runCfg(), n = runList().length; R.pos = Math.max(0, Math.min(n - 1, (R.pos || 0) + d)); save(); render(true); return; }
+  if (RUN.nat) { RNAT.runCmd(d > 0 ? "next" : "prev"); return; }
   runClear();
   RUN.i = (RUN.i + d + RUN.list.length) % RUN.list.length;
   runLoad(); if (!RUN.paused) runGo();
 }
 function runStop() {
   if (!RUN.on) return;
+  if (RUN.nat) { RUN.on = false; RUN.paused = false; RUN.nat = false; RNAT.runCmd("stop"); return; }
   RUN.on = false; RUN.paused = false; runClear(); runAwake(false); runDark(false);
   try { if (navigator.mediaSession) { navigator.mediaSession.playbackState = "none"; ["play", "pause", "nexttrack", "previoustrack", "stop"].forEach(a => { try { navigator.mediaSession.setActionHandler(a, null); } catch (e) {} }); } } catch (e) {}
 }
@@ -1497,9 +1530,9 @@ function runView() {
   h += '<section class="card runnow" id="runNow">' + runNowHTML() + "</section>";
   if (RUN.on) {
     h += '<div class="row"><button type="button" class="btn" data-runj="-1">‹ Từ trước</button><button type="button" class="btn pri" data-runp="1" id="runPB">' + (RUN.paused ? "Tiếp tục" : "Tạm dừng") + '</button><button type="button" class="btn" data-runj="1">Từ sau ›</button></div>' +
-      '<div class="row" style="margin-top:10px"><button type="button" class="btn blue wide" data-rundark="1">Màn hình đen, chống chạm</button></div>' +
+      '<div class="row" style="margin-top:10px">' + (RUN.nat ? '<p class="small mute" style="margin:0">Anh bấm nút nguồn tắt màn hình được, app vẫn đọc. Điều khiển trên thông báo, màn hình khóa hoặc nút tai nghe.</p>' : '<button type="button" class="btn blue wide" data-rundark="1">Màn hình đen, chống chạm</button>') + '</div>' +
       '<div class="row" style="margin-top:10px"><button type="button" class="btn wide" data-runstop="1" style="color:var(--bad)">Dừng hẳn</button></div>' +
-      '<p class="small mute" style="margin-top:10px">Đổi cài đặt bên dưới thì áp dụng từ từ tiếp theo. Đổi bài thì bấm Dừng hẳn rồi chọn lại.</p>';
+      '<p class="small mute" style="margin-top:10px">' + (RUN.nat ? "Đổi cài đặt bên dưới thì app đọc lại từ đang nghe theo cách mới." : "Đổi cài đặt bên dưới thì áp dụng từ từ tiếp theo.") + " Đổi bài thì bấm Dừng hẳn rồi chọn lại.</p>";
   } else {
     h += '<div class="row"><button type="button" class="btn pri wide" data-runstart="1">' + (R.pos ? "Nghe tiếp từ từ " + (R.pos + 1) : "Bắt đầu nghe") + "</button></div>" +
       (R.pos ? '<div class="row" style="margin-top:10px"><button type="button" class="btn wide" data-runj="-999999">Nghe lại từ đầu</button></div>' : "");
@@ -1511,8 +1544,9 @@ function runView() {
     '<label for="runGap">Nghỉ giữa hai từ</label>' + sel("runGap", [[1, "1 giây"], [2, "2 giây"], [3, "3 giây"], [5, "5 giây"]], R.gap) +
     '<label for="runRate">Tốc độ đọc: <span id="runRateV">' + R.rate.toFixed(2) + "</span></label>" +
     '<input type="range" id="runRate" min="0.6" max="1.2" step="0.05" value="' + R.rate + '"></div>';
-  h += '<div class="card"><b>Khi chạy bộ:</b><p class="small">Bấm Bắt đầu, rồi bấm “Màn hình đen, chống chạm”. Màn hình đen vẫn sáng ngầm nên app đọc liên tục, cho điện thoại vào túi, chạm nhầm không sao. Muốn dùng lại thì giữ ngón tay 2 giây.</p>' +
-    '<p class="small"><b>Đừng bấm nút nguồn để tắt màn hình:</b> tắt màn hình thì tiếng đọc dừng (chắc chắn dừng trong app cài trên điện thoại).</p>' +
+  h += '<div class="card"><b>Khi chạy bộ:</b>' + (RNAT ? '<p class="small">Bấm Bắt đầu nghe rồi tắt màn hình bằng nút nguồn, cho điện thoại vào túi. App vẫn đọc liên tục. Tạm dừng, từ sau, dừng hẳn: dùng thông báo “Chạy bộ” trên màn hình khóa, hoặc bấm nút trên tai nghe. Rút tai nghe hoặc có cuộc gọi thì app tự tạm dừng.</p>' :
+    '<p class="small">Bấm Bắt đầu, rồi bấm “Màn hình đen, chống chạm”. Màn hình đen vẫn sáng ngầm nên app đọc liên tục, cho điện thoại vào túi, chạm nhầm không sao. Muốn dùng lại thì giữ ngón tay 2 giây.</p>' +
+    '<p class="small"><b>Đừng bấm nút nguồn để tắt màn hình:</b> tắt màn hình thì tiếng đọc dừng. Muốn tắt màn hình vẫn nghe thì cài bản app mới.</p>') +
     (viVoices().length ? "" : '<p class="small mute">Máy chưa có giọng tiếng Việt để đọc nghĩa. Trên Samsung: Cài đặt › Quản lý chung › Ngôn ngữ › Chuyển văn bản thành giọng nói › Google › tải “Tiếng Việt”.</p>') + "</div>";
   return h;
 }
@@ -1529,8 +1563,8 @@ document.addEventListener("click", e => {
   if (d.runj) { runJump(+d.runj); return; }
   if (d.runstop) { runStop(); render(true); return; }
   if (d.rundark) { runDark(true); return; }
-  if (d.runset) { const R = runCfg(); R[d.runset] = !R[d.runset]; if (d.runset === "senVi" && R.senVi) R.sen = true; if (d.runset === "sen" && !R.sen) R.senVi = false; save(); render(true); return; }
-  if (d.tab) { runStop(); U.RUN = null; cancelMic(); stopShadow(); stopAudio(); U.tab = d.tab; render(); if (d.tab === "talk" && U.D) talkAuto(); return; }
+  if (d.runset) { const R = runCfg(); R[d.runset] = !R[d.runset]; if (d.runset === "senVi" && R.senVi) R.sen = true; if (d.runset === "sen" && !R.sen) R.senVi = false; save(); render(true); if (RUN.on && RUN.nat) runNatSend(); return; }
+  if (d.tab) { if (!RUN.nat) runStop(); U.RUN = null; cancelMic(); stopShadow(); stopAudio(); U.tab = d.tab; render(); if (d.tab === "talk" && U.D) talkAuto(); return; }
   if (d.place) { cancelMic(); stopShadow(); U.tab = "learn"; U.L = U.R = U.W = null; startPlace(); return; }
   if (d.noplace) { S.placed = {d: today(), est: 0, start: 0, skip: true}; save(); render(); return; }
   if (d.pk !== undefined) { placeAnswer(d.pk === "1"); return; }
@@ -1605,9 +1639,9 @@ document.addEventListener("input", e => {
 });
 document.addEventListener("change", e => {
   if (e.target.id === "rate") { save(); speak("Hello, how are you?"); }
-  if (e.target.id === "runRate") save();
+  if (e.target.id === "runRate") { save(); if (RUN.on && RUN.nat) runNatSend(); }
   if (e.target.id === "runLi" || e.target.id === "runN") { const R = runCfg(); R[e.target.id === "runLi" ? "li" : "n"] = +e.target.value; R.pos = 0; save(); if (!RUN.on) render(true); else toast("Bấm Dừng hẳn rồi Bắt đầu để nghe bài mới."); }
-  if (e.target.id === "runRep" || e.target.id === "runGap") { runCfg()[e.target.id === "runRep" ? "rep" : "gap"] = +e.target.value; save(); }
+  if (e.target.id === "runRep" || e.target.id === "runGap") { runCfg()[e.target.id === "runRep" ? "rep" : "gap"] = +e.target.value; save(); if (RUN.on && RUN.nat) runNatSend(); }
   if (e.target.id === "voice") { S.voice = e.target.value; save(); speak("Hello, how are you?"); render(true); }
 });
 
@@ -1615,6 +1649,7 @@ document.addEventListener("change", e => {
 function boot() {
   // Lần trước app bị tắt giữa lúc chạy bộ chấm (thường do thiếu bộ nhớ)
   try { const b = localStorage.getItem("hocav.busy"); if (b) { localStorage.removeItem("hocav.busy"); if (S.pm === "ok") { S.pmCrash = (S.pmCrash || 0) + 1; save(); } } } catch (e) {}
+  runNatResume();
   render();
   if (S.pm === "ok") ASR.cached().then(ok => { if (!ok && !DL.on) { S.pm = ""; save(); render(true); } });
   if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
