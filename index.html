@@ -161,6 +161,12 @@ textarea{font:inherit;font-size:14px;width:100%;min-height:70px;border-radius:10
 .yn{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
 .yn .btn{min-height:64px;font-size:19px}
 
+.runnow{text-align:center}.runnow .lab{font-size:14px;color:var(--mute)}.runnow .rw{font-size:40px;font-weight:800;line-height:1.15;margin-top:6px}.runnow .rv{font-size:22px;font-weight:700;margin:6px 0 8px}
+.runvid{display:none;background:#000}
+body.runon .runvid{display:block;position:fixed;right:10px;bottom:calc(66px + env(safe-area-inset-bottom));width:44px;height:44px;border-radius:10px;z-index:30;object-fit:cover}
+body.rundark .runvid{inset:0;right:0;bottom:0;width:100vw;height:100vh;border-radius:0;z-index:1000}
+#runDark{position:fixed;inset:0;z-index:1001;background:transparent;color:#2b2b2b;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;touch-action:none;user-select:none;-webkit-user-select:none}
+#runDark .rdw{font-size:30px;font-weight:800;color:#262626}#runDark .rdh{font-size:14px;color:#3a3a3a}#runDark.hold .rdh{color:#9a9a9a}
 </style>
 </head>
 <body>
@@ -682,7 +688,7 @@ function qFeedback(q, ok) {
 }
 
 /* ---------- Trạng thái giao diện ---------- */
-let U = {tab: "learn", L: null, R: null, Q: null, W: null, P: null, D: null, snd: null, ph: 0, settings: false};
+let U = {tab: "learn", L: null, R: null, Q: null, W: null, P: null, D: null, RUN: null, snd: null, ph: 0, settings: false};
 let resetArm = false;
 function header() {
   const n = streakNow(), due = dueKeys().length;
@@ -695,7 +701,7 @@ function header() {
 function render(keepScroll) {
   header();
   const v = $("#view");
-  if (U.tab === "learn") v.innerHTML = U.P ? placeView() : U.L ? lessonView() : U.R ? reviewView() : U.W ? weakView() : homeView();
+  if (U.tab === "learn") v.innerHTML = U.P ? placeView() : U.RUN ? runView() : U.L ? lessonView() : U.R ? reviewView() : U.W ? weakView() : homeView();
   else if (U.tab === "talk") v.innerHTML = U.D ? talkRunView() : talkHomeView();
   else if (U.tab === "phrase") v.innerHTML = phraseView();
   else if (U.tab === "sound") { v.innerHTML = '<div id="vanessa-ipa-44-root"></div>' + soundView(); if (window.initIpa44Module) initIpa44Module(); }
@@ -721,6 +727,7 @@ function homeView() {
   } else {
     h += '<section class="hero"><div class="lab">Đã học hết ' + LESSONS.length + ' bài</div><h2>Anh đã học ' + ALLW.length + ' từ</h2><p>Giờ mỗi ngày anh ôn từ đến hạn và luyện mẫu câu nhé.</p></section>';
   }
+  h += '<div class="card"><div class="row"><div style="flex:1"><b style="font-size:20px">Chạy bộ: nghe từ vựng</b><p class="mute small">Bấm một lần là app tự đọc liền từng từ: tiếng Anh, nghĩa tiếng Việt, câu ví dụ. Đeo tai nghe, rảnh tay.</p></div><button type="button" class="btn blue" data-run="1">Mở</button></div></div>';
   h += modelCard("home") + weakCard();
   h += '<div class="card"><div class="row"><div style="flex:1"><b style="font-size:20px">' + (due ? due + " từ cần ôn hôm nay" : "Hôm nay chưa có từ cần ôn") + '</b><p class="mute small">' +
     (due ? "Ôn đúng lúc sắp quên giúp nhớ lâu. Nên ôn trước khi học bài mới." : learned ? "Từ đã học sẽ tự quay lại sau 1, 3, 7 ngày." : "Học xong bài 1, từ sẽ quay lại ôn vào ngày mai.") +
@@ -1325,11 +1332,205 @@ async function downloadAudio() {
 let toastT = 0;
 function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove("on"), 3200); }
 
+/* ---------- Chạy bộ: tự đọc liền từ vựng, rảnh tay ---------- */
+const RUNDEF = {li: 0, n: 5, pos: 0, rep: 2, vi: true, sen: true, senVi: false, gap: 2, rate: 0.9, loop: true};
+const RUN = {on: false, paused: false, list: [], i: 0, step: 0, steps: [], tok: 0, timer: 0, dog: 0, aud: null, vid: null, lock: null, dark: false};
+function runCfg() { S.run = Object.assign({}, RUNDEF, S.run || {}); return S.run; }
+function runList() {
+  const R = runCfg(), end = R.n > 0 ? Math.min(LESSONS.length, R.li + R.n) : LESSONS.length, out = [];
+  for (let li = R.li; li < end; li++) LESSONS[li].w.forEach((x, k) => { const s = (LESSONS[li].s || [])[k] || []; out.push({en: x[0], ipa: x[1], vi: x[4], s: s[0] || "", sv: s[1] || "", li}); });
+  return out;
+}
+function viVoices() { try { return speechSynthesis.getVoices().filter(v => /^vi/i.test(v.lang)); } catch (e) { return []; } }
+function runSteps(w) {
+  const R = runCfg(), st = [];
+  for (let r = 0; r < R.rep; r++) st.push({k: "en", t: w.en, p: r < R.rep - 1 ? 0.7 : 0.9});
+  if (R.vi) st.push({k: "vi", t: w.vi.replace(/;/g, ","), p: 0.9});
+  if (R.sen && w.s) st.push({k: "en", t: w.s, p: R.senVi ? 0.8 : 0.9, s: 1});
+  if (R.sen && R.senVi && w.sv) st.push({k: "vi", t: w.sv, p: 0.9});
+  st[st.length - 1].p = R.gap;
+  return st;
+}
+function runClear() {
+  clearTimeout(RUN.timer); clearTimeout(RUN.dog); RUN.tok++;
+  if (RUN.aud) { RUN.aud.onended = RUN.aud.onerror = null; try { RUN.aud.pause(); } catch (e) {} }
+  try { speechSynthesis.cancel(); } catch (e) {}
+}
+function runSay(it, done) {
+  const R = runCfg(), tok = RUN.tok;
+  let fin = false;
+  const end = () => { if (fin || tok !== RUN.tok) return; fin = true; clearTimeout(RUN.dog); done(); };
+  // Không nhận được tín hiệu đọc xong thì vẫn đi tiếp
+  RUN.dog = setTimeout(end, Math.max(4000, it.t.length * 220 / R.rate + 2500));
+  const tts = () => {
+    if (!("speechSynthesis" in window)) { end(); return; }
+    try {
+      const u = new SpeechSynthesisUtterance(it.t);
+      if (it.k === "vi") { const v = viVoices()[0]; if (v) u.voice = v; u.lang = v ? v.lang : "vi-VN"; u.rate = Math.min(1.2, R.rate * 1.05); }
+      else { const v = enVoice(); if (v) u.voice = v; u.lang = v ? v.lang : "en-US"; u.rate = R.rate * (it.s ? 1 : 0.9); }
+      u.onend = end; u.onerror = end;
+      speechSynthesis.speak(u);
+    } catch (e) { end(); }
+  };
+  if (it.k === "vi" && !viVoices().length) { end(); return; }
+  const A = window.AUD, id = it.k === "en" && A && S.nat !== false && A[AKEY(it.t)];
+  if (!id) { tts(); return; }
+  const a = RUN.aud || (RUN.aud = new Audio());
+  try { a.preservesPitch = true; } catch (e) {}
+  a.onended = end;
+  a.onerror = () => { a.onerror = a.onended = null; tts(); };
+  a.src = "audio/" + id + ".ogg";
+  a.playbackRate = Math.max(0.5, Math.min(1.4, R.rate / 0.9));
+  const pr = a.play();
+  if (pr && pr.catch) pr.catch(() => { if (!fin) { a.onerror = a.onended = null; tts(); } });
+}
+function runGo() {
+  if (!RUN.on || RUN.paused) return;
+  const tok = RUN.tok;
+  if (RUN.step >= RUN.steps.length) {
+    RUN.i++;
+    if (RUN.i >= RUN.list.length) {
+      if (!runCfg().loop) { RUN.i = 0; runLoad(); runPause(true); toast("Đã nghe hết các từ đã chọn."); return; }
+      RUN.i = 0;
+    }
+    runLoad();
+  }
+  const it = RUN.steps[RUN.step];
+  runSay(it, () => {
+    if (tok !== RUN.tok) return;
+    RUN.step++;
+    RUN.timer = setTimeout(() => { if (tok === RUN.tok) runGo(); }, it.p * 1000);
+  });
+}
+function runLoad() {
+  RUN.step = 0; RUN.steps = runSteps(RUN.list[RUN.i]);
+  runCfg().pos = RUN.i; save(); runShow(); runMeta();
+}
+function runStart() {
+  RUN.list = runList();
+  if (!RUN.list.length) return;
+  RUN.i = Math.min(runCfg().pos || 0, RUN.list.length - 1);
+  RUN.on = true; RUN.paused = false;
+  stopAudio(); runClear(); runAwake(true); runMedia();
+  if (runCfg().vi && !viVoices().length) toast("Máy chưa có giọng tiếng Việt nên em bỏ qua phần nghĩa. Cách cài xem ở dưới.");
+  runLoad(); render(true); runGo();
+}
+function runPause(p) {
+  if (!RUN.on) return;
+  RUN.paused = p; runClear();
+  if (p) { try { navigator.mediaSession && (navigator.mediaSession.playbackState = "paused"); } catch (e) {} }
+  else { RUN.step = 0; try { navigator.mediaSession && (navigator.mediaSession.playbackState = "playing"); } catch (e) {} runGo(); }
+  runShow();
+}
+function runJump(d) {
+  if (!RUN.on) { const R = runCfg(), n = runList().length; R.pos = Math.max(0, Math.min(n - 1, (R.pos || 0) + d)); save(); render(true); return; }
+  runClear();
+  RUN.i = (RUN.i + d + RUN.list.length) % RUN.list.length;
+  runLoad(); if (!RUN.paused) runGo();
+}
+function runStop() {
+  if (!RUN.on) return;
+  RUN.on = false; RUN.paused = false; runClear(); runAwake(false); runDark(false);
+  try { if (navigator.mediaSession) { navigator.mediaSession.playbackState = "none"; ["play", "pause", "nexttrack", "previoustrack", "stop"].forEach(a => { try { navigator.mediaSession.setActionHandler(a, null); } catch (e) {} }); } } catch (e) {}
+}
+// Giữ màn hình không tự tắt: khóa màn hình của trình duyệt, và một đoạn video đen không tiếng chạy lặp
+function runAwake(on) {
+  if (on) {
+    try { if (navigator.wakeLock && !RUN.lock) navigator.wakeLock.request("screen").then(l => { if (RUN.on) RUN.lock = l; else l.release(); }, () => {}); } catch (e) {}
+    document.body.classList.add("runon");
+    if (!RUN.vid) {
+      const v = document.createElement("video");
+      v.src = "run-awake.mp4"; v.loop = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.setAttribute("aria-hidden", "true");
+      v.className = "runvid"; RUN.vid = v;
+    }
+    document.body.appendChild(RUN.vid);
+    try { const p = RUN.vid.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+  } else {
+    if (RUN.lock) { try { RUN.lock.release(); } catch (e) {} RUN.lock = null; }
+    document.body.classList.remove("runon");
+    if (RUN.vid) { try { RUN.vid.pause(); } catch (e) {} RUN.vid.remove(); }
+  }
+}
+function runDark(on) {
+  RUN.dark = on;
+  document.body.classList.toggle("rundark", on);
+  let el = $("#runDark");
+  if (!on) { if (el) el.remove(); return; }
+  if (!el) {
+    el = document.createElement("div"); el.id = "runDark";
+    el.innerHTML = '<div class="rdw" id="runDarkW"></div><div class="rdh">Giữ ngón tay 2 giây để mở lại</div>';
+    let t = 0;
+    const down = e => { e.preventDefault(); clearTimeout(t); el.classList.add("hold"); t = setTimeout(() => { el.classList.remove("hold"); runDark(false); runShow(); }, 2000); };
+    const up = () => { clearTimeout(t); el.classList.remove("hold"); };
+    el.addEventListener("pointerdown", down); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up); el.addEventListener("pointerleave", up);
+    el.addEventListener("contextmenu", e => e.preventDefault());
+    document.body.appendChild(el);
+  }
+  runShow();
+}
+function runMedia() {
+  const M = navigator.mediaSession; if (!M) return;
+  const h = {play: () => runPause(false), pause: () => runPause(true), stop: () => { runStop(); render(true); }, nexttrack: () => runJump(1), previoustrack: () => runJump(-1)};
+  Object.keys(h).forEach(a => { try { M.setActionHandler(a, h[a]); } catch (e) {} });
+  try { M.playbackState = "playing"; } catch (e) {}
+}
+function runMeta() {
+  const M = navigator.mediaSession, w = RUN.list[RUN.i]; if (!M || !w || !window.MediaMetadata) return;
+  try { M.metadata = new MediaMetadata({title: w.en + " · " + w.vi, artist: "Chạy bộ · Bài " + (w.li + 1), album: "Học tiếng Anh", artwork: [{src: "icon-192.png", sizes: "192x192", type: "image/png"}, {src: "icon-512.png", sizes: "512x512", type: "image/png"}]}); } catch (e) {}
+}
+function runNowHTML() {
+  const list = RUN.on ? RUN.list : runList(), i = RUN.on ? RUN.i : Math.min(runCfg().pos || 0, list.length - 1), w = list[i];
+  if (!w) return "";
+  return '<div class="lab">Từ ' + (i + 1) + " / " + list.length + " · Bài " + (w.li + 1) + (RUN.on ? (RUN.paused ? " · đang tạm dừng" : " · đang đọc") : "") + "</div>" +
+    '<div class="rw">' + esc(w.en) + '</div><div class="ipa mute">/' + esc(w.ipa) + "/</div><div class=\"rv\">" + esc(w.vi) + "</div>" +
+    (w.s ? '<p class="small">' + esc(w.s) + (w.sv ? '<br><span class="mute">' + esc(w.sv) + "</span>" : "") + "</p>" : "");
+}
+function runShow() {
+  const el = $("#runNow"); if (el) el.innerHTML = runNowHTML();
+  const pb = $("#runPB"); if (pb) pb.textContent = RUN.paused ? "Tiếp tục" : "Tạm dừng";
+  const dw = $("#runDarkW"), w = RUN.list[RUN.i]; if (dw) dw.textContent = w ? w.en : "";
+}
+function runView() {
+  const R = runCfg(), sel = (id, opts, cur) => '<select id="' + id + '">' + opts.map(o => '<option value="' + o[0] + '"' + (String(o[0]) === String(cur) ? " selected" : "") + ">" + esc(o[1]) + "</option>").join("") + "</select>";
+  const tg = (k, on, label) => '<button type="button" class="tag' + (on ? " on" : "") + '" data-runset="' + k + '">' + label + "</button>";
+  let h = '<div class="bar"><button type="button" class="back" data-runexit="1">‹ Thoát</button><b>Chạy bộ: nghe từ vựng</b></div>';
+  h += '<section class="card runnow" id="runNow">' + runNowHTML() + "</section>";
+  if (RUN.on) {
+    h += '<div class="row"><button type="button" class="btn" data-runj="-1">‹ Từ trước</button><button type="button" class="btn pri" data-runp="1" id="runPB">' + (RUN.paused ? "Tiếp tục" : "Tạm dừng") + '</button><button type="button" class="btn" data-runj="1">Từ sau ›</button></div>' +
+      '<div class="row" style="margin-top:10px"><button type="button" class="btn blue wide" data-rundark="1">Màn hình đen, chống chạm</button></div>' +
+      '<div class="row" style="margin-top:10px"><button type="button" class="btn wide" data-runstop="1" style="color:var(--bad)">Dừng hẳn</button></div>' +
+      '<p class="small mute" style="margin-top:10px">Đổi cài đặt bên dưới thì áp dụng từ từ tiếp theo. Đổi bài thì bấm Dừng hẳn rồi chọn lại.</p>';
+  } else {
+    h += '<div class="row"><button type="button" class="btn pri wide" data-runstart="1">' + (R.pos ? "Nghe tiếp từ từ " + (R.pos + 1) : "Bắt đầu nghe") + "</button></div>" +
+      (R.pos ? '<div class="row" style="margin-top:10px"><button type="button" class="btn wide" data-runj="-999999">Nghe lại từ đầu</button></div>' : "");
+  }
+  h += '<div class="card" style="margin-top:14px"><label for="runLi">Bắt đầu từ bài</label>' + sel("runLi", LESSONS.map((L, i) => [i, "Bài " + (i + 1) + " · " + L.t]), R.li) +
+    '<label for="runN">Nghe mấy bài</label>' + sel("runN", [[1, "1 bài (10 từ)"], [3, "3 bài (30 từ)"], [5, "5 bài (50 từ)"], [10, "10 bài (100 từ)"], [20, "20 bài (200 từ)"], [0, "Đến hết (" + ALLW.length + " từ)"]], R.n) +
+    '<label>Mỗi từ đọc</label><div class="row">' + tg("vi", R.vi, "Nghĩa tiếng Việt") + tg("sen", R.sen, "Câu ví dụ") + tg("senVi", R.senVi, "Dịch câu") + tg("loop", R.loop, "Hết thì nghe lại") + "</div>" +
+    '<label for="runRep">Đọc từ tiếng Anh mấy lần</label>' + sel("runRep", [[1, "1 lần"], [2, "2 lần"], [3, "3 lần"]], R.rep) +
+    '<label for="runGap">Nghỉ giữa hai từ</label>' + sel("runGap", [[1, "1 giây"], [2, "2 giây"], [3, "3 giây"], [5, "5 giây"]], R.gap) +
+    '<label for="runRate">Tốc độ đọc: <span id="runRateV">' + R.rate.toFixed(2) + "</span></label>" +
+    '<input type="range" id="runRate" min="0.6" max="1.2" step="0.05" value="' + R.rate + '"></div>';
+  h += '<div class="card"><b>Khi chạy bộ:</b><p class="small">Bấm Bắt đầu, rồi bấm “Màn hình đen, chống chạm”. Màn hình đen vẫn sáng ngầm nên app đọc liên tục, cho điện thoại vào túi, chạm nhầm không sao. Muốn dùng lại thì giữ ngón tay 2 giây.</p>' +
+    '<p class="small"><b>Đừng bấm nút nguồn để tắt màn hình:</b> tắt màn hình thì tiếng đọc dừng (chắc chắn dừng trong app cài trên điện thoại).</p>' +
+    (viVoices().length ? "" : '<p class="small mute">Máy chưa có giọng tiếng Việt để đọc nghĩa. Trên Samsung: Cài đặt › Quản lý chung › Ngôn ngữ › Chuyển văn bản thành giọng nói › Google › tải “Tiếng Việt”.</p>') + "</div>";
+  return h;
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && RUN.on) { runAwake(true); if (RUN.dark) document.body.classList.add("rundark"); } });
+
 /* ---------- Sự kiện ---------- */
 document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   const d = b.dataset;
-  if (d.tab) { cancelMic(); stopShadow(); stopAudio(); U.tab = d.tab; render(); if (d.tab === "talk" && U.D) talkAuto(); return; }
+  if (d.run) { cancelMic(); stopShadow(); stopAudio(); U.L = U.R = U.W = U.P = null; U.RUN = true; runCfg(); render(); return; }
+  if (d.runexit) { runStop(); U.RUN = null; render(); return; }
+  if (d.runstart) { runStart(); return; }
+  if (d.runp) { runPause(!RUN.paused); return; }
+  if (d.runj) { runJump(+d.runj); return; }
+  if (d.runstop) { runStop(); render(true); return; }
+  if (d.rundark) { runDark(true); return; }
+  if (d.runset) { const R = runCfg(); R[d.runset] = !R[d.runset]; if (d.runset === "senVi" && R.senVi) R.sen = true; if (d.runset === "sen" && !R.sen) R.senVi = false; save(); render(true); return; }
+  if (d.tab) { runStop(); U.RUN = null; cancelMic(); stopShadow(); stopAudio(); U.tab = d.tab; render(); if (d.tab === "talk" && U.D) talkAuto(); return; }
   if (d.place) { cancelMic(); stopShadow(); U.tab = "learn"; U.L = U.R = U.W = null; startPlace(); return; }
   if (d.noplace) { S.placed = {d: today(), est: 0, start: 0, skip: true}; save(); render(); return; }
   if (d.pk !== undefined) { placeAnswer(d.pk === "1"); return; }
@@ -1400,9 +1601,13 @@ document.addEventListener("click", e => {
 document.addEventListener("toggle", e => { if (e.target.id === "set") U.settings = e.target.open; }, true);
 document.addEventListener("input", e => {
   if (e.target.id === "rate") { S.rate = +e.target.value; $("#rateV").textContent = S.rate.toFixed(2); }
+  if (e.target.id === "runRate") { runCfg().rate = +e.target.value; $("#runRateV").textContent = runCfg().rate.toFixed(2); }
 });
 document.addEventListener("change", e => {
   if (e.target.id === "rate") { save(); speak("Hello, how are you?"); }
+  if (e.target.id === "runRate") save();
+  if (e.target.id === "runLi" || e.target.id === "runN") { const R = runCfg(); R[e.target.id === "runLi" ? "li" : "n"] = +e.target.value; R.pos = 0; save(); if (!RUN.on) render(true); else toast("Bấm Dừng hẳn rồi Bắt đầu để nghe bài mới."); }
+  if (e.target.id === "runRep" || e.target.id === "runGap") { runCfg()[e.target.id === "runRep" ? "rep" : "gap"] = +e.target.value; save(); }
   if (e.target.id === "voice") { S.voice = e.target.value; save(); speak("Hello, how are you?"); render(true); }
 });
 
@@ -1416,14 +1621,14 @@ function boot() {
     // Có bản mới: bản mới vừa nhận quyền trong 1 phút đầu thì tải lại để dùng ngay
     const t0 = Date.now(); let hadCtl = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (hadCtl && Date.now() - t0 < 60000 && !MIC.busy && !DL.on) location.reload();
+      if (hadCtl && Date.now() - t0 < 60000 && !MIC.busy && !DL.on && !RUN.on) location.reload();
       hadCtl = true;
     });
     // Mở lại app sau hơn 30 phút để ở nền (app trên điện thoại không tự tải lại): tải lại để lên bản mới
     let hidAt = 0;
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) { hidAt = Date.now(); return; }
-      if (hidAt && Date.now() - hidAt > 30 * 60000 && !MIC.busy && !DL.on) location.reload();
+      if (hidAt && Date.now() - hidAt > 30 * 60000 && !MIC.busy && !DL.on && !RUN.on) location.reload();
       else navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
     });
     navigator.serviceWorker.register("sw.js").then(() => {
