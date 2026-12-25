@@ -74,9 +74,10 @@
   }
 
   window.pronView = function () {
+    if (window.naOpen && naOpen()) return naView(); // đang trong bài Luyện nguyên âm
     if (Q) return quizView();
     const p = prog(), day = view === null ? p.d : view, two = PA_SOUNDS.slice(day * 2, day * 2 + 2), cur = day === p.d;
-    let h = '<h2>Phát âm · Ngày ' + (day + 1) + '/' + DAYS + '</h2>';
+    let h = (window.naCard ? naCard() : "") + '<h2>Phát âm · Ngày ' + (day + 1) + '/' + DAYS + '</h2>';
     if (!cur) h += '<p class="mute">Đang xem lại bài cũ. <button type="button" class="btn" data-pa="day" data-d="' + p.d + '">Về bài hôm nay</button></p>';
     else if (p.done) h += '<p class="mute">Anh đã xong bài hôm nay' + (p.d < DAYS - 1 ? ', ngày mai có 2 âm mới.' : ', đã học đủ 44 âm.') + '</p>';
     h += two.map(soundCard).join("");
