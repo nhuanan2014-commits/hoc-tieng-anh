@@ -1,5 +1,5 @@
 /* Cho app chạy không cần mạng và bật chế độ chạy nhiều luồng cho bộ chấm. */
-const V = "hocav-v12";
+const V = "hocav-v13";
 const AC = "hocav-audio";
 const SHELL = ["./", "index.html", "data.js", "data-ngsl.js", "data-am.js", "dialog.js", "place.js", "audio-index.js", "lex.js", "pron.js", "rec.js", "phat-am-data.js", "phat-am.js", "am44.js", "am44/iy.ogg", "am44/ih.ogg", "am44/eh.ogg", "am44/ae.ogg", "am44/aa.ogg", "am44/ao.ogg", "am44/uh.ogg", "am44/uw.ogg", "am44/ah.ogg", "am44/ax.ogg", "am44/p.ogg", "am44/b.ogg", "am44/t.ogg", "am44/d.ogg", "am44/k.ogg", "am44/g.ogg", "am44/ch.ogg", "am44/jh.ogg", "am44/f.ogg", "am44/v.ogg", "am44/th.ogg", "am44/dh.ogg", "am44/s.ogg", "am44/z.ogg", "am44/sh.ogg", "am44/zh.ogg", "am44/h.ogg", "am44/m.ogg", "am44/n.ogg", "am44/ng.ogg", "am44/l.ogg", "am44/r.ogg", "am44/w.ogg", "am44/y.ogg", "ipa-44.js", "ipa-tab.js", "song-dict.js", "song.js", "song-asr.js", "asr-worker.js", "manifest.webmanifest", "run-awake.mp4",
   "icon-192.png", "icon-512.png", "vendor/transformers.min.js", "vendor/ort-wasm-simd-threaded.jsep.mjs"];

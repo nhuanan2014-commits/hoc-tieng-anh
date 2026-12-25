@@ -178,11 +178,17 @@ window.SongMod = function (X) {
     if (JOB.id) return;
     const miss = s.uq.filter(i => !s.L[i].vi); if (!miss.length) return;
     JOB.id = s.id; const tell = t => { JOB.txt = t; const el = $("#sgJob"); if (el) el.textContent = t; }; tell("Đang mở bộ dịch..."); render(true);
-    const E = engine("translation", TMODEL, TMB, t => tell("Đang tải bộ dịch: " + t));
+    await PRON.loadFull(); const E = engine("translation", TMODEL, TMB, t => tell("Đang tải bộ dịch: " + t));
     try {
       await E.ready; let n = 0;
       for (const i of miss) { tell("Đang dịch câu " + (++n) + "/" + miss.length + "..."); const k = lkey(s.L[i].en), v = (await E.run({type: "tr", text: s.L[i].en.replace(/[^.!?,]$/, "$&.")})).text.replace(/\.$/, "").trim(); if (v) s.L.forEach(x => { if (!x.vi && lkey(x.en) === k) x.vi = v; }); }
-      toast("Đã dịch xong " + miss.length + " câu.");
+      const rest = [];
+      for (const k of s.left || []) { // từ lạ còn thiếu nghĩa: dịch luôn rồi đưa vào danh sách học
+        const v = (await E.run({type: "tr", text: k})).text.replace(/\.$/, "").trim().toLowerCase(), ip = PRON.lookup(k);
+        if (!v || v === k) { rest.push(k); continue; }
+        const w = {k, en: k, ipa: ip ? PRON.canonWord(ip).map(x => x.d).join("") : "", vi: v, n: 1, u: 1}; s.w.push(w); reg(w);
+      }
+      s.left = rest; toast("Đã dịch xong " + miss.length + " câu.");
     } catch (e) { toast("Chưa dịch được trên máy này (" + String(e.message || e).slice(0, 60) + "). Anh dán bản dịch ở mục Sửa bản dịch nhé."); }
     E.end(); JOB.id = ""; store();
     if (view() && view().id === s.id && ["home", "fix", "sent"].includes(view().v)) render(true);
@@ -430,7 +436,7 @@ window.SongMod = function (X) {
     if (D.lrc) h += '<div style="margin-top:10px">' + main + "</div>";
     h += '<details style="background:var(--bg);padding:8px 12px"' + (D.lrc && !D.byEar ? "" : " open") + "><summary>" + (D.lrc ? "Xem, sửa lời" : "Dán lời vào đây") + '</summary><label for="sgLrc" class="small">Mỗi câu một dòng. Dán lời song ngữ Anh Việt cũng được.</label><textarea id="sgLrc" style="min-height:170px" data-v="' + esc(D.lrc) + '" placeholder="Dán lời tiếng Anh vào đây">' + esc(D.lrc) + "</textarea></details></div>";
     if (!D.lrc) h += main;
-    return h + '<p class="small mute" style="margin-top:10px">Tìm lời dùng kho lời mở LRCLIB (gửi tên bài). Dịch câu dùng MyMemory (gửi từng câu lời). File nhạc không gửi đi đâu.</p>';
+    return h + '<p class="small mute" style="margin-top:10px">Tìm lời dùng kho lời mở LRCLIB (gửi tên bài). Dịch câu dùng MyMemory (gửi từng câu lời), hết lượt thì dịch ngay trên máy. File nhạc không gửi đi đâu.</p>';
   }
   function homeOf(s) {
     const n = s.w.length, left = todo(s), k = n - left.length, need = Math.ceil(left.length / PER), timed = s.L.some(x => x.t0 != null);
