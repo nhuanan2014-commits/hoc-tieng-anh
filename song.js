@@ -2,7 +2,7 @@
    thuộc hết từ thì mở phần câu. Lời, tiến độ bài hát và file nhạc chỉ lưu trên điện thoại này. */
 window.SongMod = function (X) {
   const {$, esc, ICON, toast, render, speak, stopAudio, save, WBY, LESSONS, shuffle, spell, shadowBtn, today, markActive, makeQ} = X;
-  const KEY = "hocav.songs", PER = 5, MODEL = "Xenova/whisper-small.en", MODEL_MB = 250;
+  const KEY = "hocav.songs", PER = 5, MODEL = "Xenova/whisper-small.en", MODEL_MB = 250, TMODEL = "Xenova/opus-mt-en-vi", TMB = 110;
   const EXTRA = 1e6; // số bài giả cho từ không thuộc 1.720 từ
 
   /* ---------- Từ điển ---------- */
@@ -128,7 +128,7 @@ window.SongMod = function (X) {
     await pool(miss, 3, async i => { const k = lkey(s.L[i].en), v = await tr(s.L[i].en); if (v) s.L.forEach(x => { if (!x.vi && lkey(x.en) === k) x.vi = v; }); n++; tell(); });
     JOB.id = ""; store();
     const left = s.uq.filter(i => !s.L[i].vi).length;
-    if (left) toast(TR.full ? "Hôm nay đã hết lượt dịch miễn phí, còn " + left + " câu. Mai anh bấm Dịch tiếp, hoặc dán bản dịch." : "Còn " + left + " câu chưa dịch được. Anh kiểm tra mạng rồi bấm Dịch tiếp.");
+    if (left) toast(TR.full ? "Đã hết lượt dịch miễn phí qua mạng, còn " + left + " câu. Anh bấm Dịch trên máy nhé." : "Còn " + left + " câu chưa dịch được. Anh kiểm tra mạng rồi bấm Dịch tiếp.");
     if (view() && view().id === s.id && ["home", "fix"].includes(view().v)) render(true);
   }
 
@@ -155,12 +155,39 @@ window.SongMod = function (X) {
     D.busy = ""; redraw(); const m = $("#sgMsg"); if (m) m.scrollIntoView({block: "center"});
   }
   function pick(D, i) {
-    const r = D.res[i]; D.sel = i; D.lrc = r.l;
+    const r = D.res[i]; D.sel = i; D.lrc = r.l; D.byEar = false;
     D.msg = "Đã lấy lời: " + r.t + " · " + r.a + (r.s ? " (có mốc giờ từng câu)" : "") + ". Đúng bài thì bấm Tạo bài học, chưa đúng thì chọn bài khác.";
     if (D.dur && Math.abs(r.d - D.dur) > 4 && r.s) D.msg += " Bản này dài khác file của anh, câu hát có thể lệch giờ, chỉnh được sau.";
   }
 
-  /* ---------- Máy nghe thử ---------- */
+  /* ---------- Máy chạy ngay trên điện thoại: nghe lời, dịch câu ---------- */
+  function engine(task, model, mbs, tell) {
+    const jobs = {}, files = {}; let up, bad, n = 0; const ready = new Promise((a, b) => { up = a; bad = b; }), W = new Worker("song-asr.js", {type: "module"});
+    W.onerror = e => { const x = new Error((e && e.message) || "worker"); bad(x); Object.values(jobs).forEach(j => j[1](x)); };
+    W.onmessage = e => {
+      const m = e.data;
+      if (m.type === "progress") { files[m.file] = [m.loaded, m.total]; let l = 0, t = 0; Object.values(files).forEach(f => { l += f[0]; t += f[1]; }); tell(Math.round(l / 1e6) + " / " + Math.max(mbs, Math.round(t / 1e6)) + " MB (chỉ tải lần đầu)"); }
+      else if (m.type === "ready") up();
+      else if (m.type === "result") jobs[m.id][0](m);
+      else if (m.type === "error") { const x = new Error(m.message); if (m.id != null) jobs[m.id][1](x); else bad(x); }
+    };
+    W.postMessage({type: "load", task, model});
+    return {ready, run: (o, tf) => new Promise((ok, no) => { const id = n++; jobs[id] = [ok, no]; W.postMessage(Object.assign({id}, o), tf || []); }), end: () => W.terminate()};
+  }
+  async function translateHere(s) { // hết lượt dịch miễn phí trên mạng thì dịch bằng bộ dịch trên máy
+    if (JOB.id) return;
+    const miss = s.uq.filter(i => !s.L[i].vi); if (!miss.length) return;
+    JOB.id = s.id; const tell = t => { JOB.txt = t; const el = $("#sgJob"); if (el) el.textContent = t; }; tell("Đang mở bộ dịch..."); render(true);
+    const E = engine("translation", TMODEL, TMB, t => tell("Đang tải bộ dịch: " + t));
+    try {
+      await E.ready; let n = 0;
+      for (const i of miss) { tell("Đang dịch câu " + (++n) + "/" + miss.length + "..."); const k = lkey(s.L[i].en), v = (await E.run({type: "tr", text: s.L[i].en.replace(/[^.!?,]$/, "$&.")})).text.replace(/\.$/, "").trim(); if (v) s.L.forEach(x => { if (!x.vi && lkey(x.en) === k) x.vi = v; }); }
+      toast("Đã dịch xong " + miss.length + " câu.");
+    } catch (e) { toast("Chưa dịch được trên máy này (" + String(e.message || e).slice(0, 60) + "). Anh dán bản dịch ở mục Sửa bản dịch nhé."); }
+    E.end(); JOB.id = ""; store();
+    if (view() && view().id === s.id && ["home", "fix", "sent"].includes(view().v)) render(true);
+  }
+  const missBox = (s, n) => n && JOB.id !== s.id ? '<div class="card small"><b>Còn ' + n + ' câu chưa có nghĩa tiếng Việt</b><div class="row" style="margin-top:8px">' + btn("trans", "Dịch tiếp qua mạng") + btn("trhere", "Dịch trên máy (tải " + TMB + " MB một lần)") + "</div></div>" : "";
   async function pcm16k(blob) {
     const AC = window.OfflineAudioContext || window.webkitOfflineAudioContext, b = await new AC(1, 1, 16000).decodeAudioData(await blob.arrayBuffer());
     const n = b.length, out = new Float32Array(n); for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) out[i] += d[i] / b.numberOfChannels; }
@@ -181,29 +208,24 @@ window.SongMod = function (X) {
     const tell = t => { D.busy = t; const el = $("#sgBusy"); if (el) el.textContent = t; };
     let W = null;
     try {
-      const p = await pcm16k(D.file), C = cuts(p), jobs = {}, files = {};
-      let up, bad; const ready = new Promise((a, b) => { up = a; bad = b; });
-      W = new Worker("song-asr.js", {type: "module"});
-      W.onerror = e => { const x = new Error((e && e.message) || "worker"); bad(x); Object.values(jobs).forEach(j => j[1](x)); };
-      W.onmessage = e => {
-        const m = e.data;
-        if (m.type === "progress") { files[m.file] = [m.loaded, m.total]; let l = 0, t = 0; Object.values(files).forEach(f => { l += f[0]; t += f[1]; }); tell("Đang tải bộ nghe: " + Math.round(l / 1e6) + " / " + Math.max(MODEL_MB, Math.round(t / 1e6)) + " MB (chỉ tải lần đầu)"); }
-        else if (m.type === "ready") up();
-        else if (m.type === "result") jobs[m.id][0](m.chunks);
-        else if (m.type === "error") { const x = new Error(m.message); if (m.id != null) jobs[m.id][1](x); else bad(x); }
-      };
-      W.postMessage({type: "load", model: MODEL}); await ready;
+      const p = await pcm16k(D.file), C = cuts(p);
+      W = engine("", MODEL, MODEL_MB, t => tell("Đang tải bộ nghe: " + t)); await W.ready;
       const out = [];
       for (let i = 0; i < C.length; i++) {
         tell("Máy đang nghe đoạn " + (i + 1) + "/" + C.length + ", anh để app mở nhé...");
-        const a = p.slice(C[i][0], C[i][1]), ch = await new Promise((ok, no) => { jobs[i] = [ok, no]; W.postMessage({type: "run", id: i, audio: a}, [a.buffer]); });
-        ch.forEach(c => { const t = String(c.text || "").replace(/\([^)]*\)|\[[^\]]*\]|♪/g, "").trim(); if (!/[A-Za-z]/.test(t)) return; const n = out.length; if (n > 2 && out[n - 1].t === t && out[n - 2].t === t) return; out.push({t, s: C[i][0] / 16000 + ((c.timestamp || [0])[0] || 0)}); });
+        const a = p.slice(C[i][0], C[i][1]), ch = (await W.run({type: "run", audio: a}, [a.buffer])).chunks;
+        const len = (C[i][1] - C[i][0]) / 16000;
+        ch.forEach((c, j) => { // một đoạn máy nghe có khi gồm vài câu: tách ra, chia giờ theo độ dài chữ
+          const t = String(c.text || "").replace(/\([^)]*\)|\[[^\]]*\]|♪/g, "").trim(); if (!/[A-Za-z]/.test(t)) return;
+          const s0 = (c.timestamp || [0])[0] || 0, s1 = (c.timestamp || [])[1] || ((ch[j + 1] || {}).timestamp || [])[0] || len, ps = t.match(/[^.!?]+[.!?]*\s*/g) || [t]; let q = 0;
+          ps.forEach(x => { const st = s0 + (s1 - s0) * q / t.length; q += x.length; x = x.trim(); const n = out.length; if (!/[A-Za-z]/.test(x) || (n > 2 && out[n - 1].t === x && out[n - 2].t === x)) return; out.push({t: x, s: C[i][0] / 16000 + st}); });
+        });
       }
       if (!out.length) throw new Error("máy không nghe ra lời");
       D.lrc = out.map(x => "[" + stamp(x.s) + "]" + x.t).join("\n"); D.byEar = true;
       D.msg = "Máy đã nghe xong nhưng hay nghe sai chữ khi có nhạc nền. Anh so với lời thật và sửa trước khi học.";
     } catch (e) { D.msg = "Máy chưa nghe được bài này (" + esc(String(e.message || e)).slice(0, 80) + "). Anh dán lời vào ô bên dưới nhé."; }
-    if (W) W.terminate();
+    if (W) W.end();
     D.busy = ""; redraw();
   }
   const stamp = s => { s = Math.max(0, s); const m = Math.floor(s / 60), r = s - m * 60; return String(m).padStart(2, "0") + ":" + r.toFixed(2).padStart(5, "0"); };
@@ -414,6 +436,8 @@ window.SongMod = function (X) {
     const n = s.w.length, left = todo(s), k = n - left.length, need = Math.ceil(left.length / PER), timed = s.L.some(x => x.t0 != null);
     let h = back("tolist", esc(s.t) + (s.a ? " · " + esc(s.a) : ""));
     if (s.nofile) h += '<div class="card small">Không còn file nhạc trên máy này. Bấm Sửa bài ở cuối trang để chọn lại file, tiến độ vẫn giữ nguyên.</div>';
+    const miss = s.uq.filter(i => !s.L[i].vi).length;
+    h += missBox(s, miss);
     if (JOB.id === s.id) h += '<p class="small mute" id="sgJob" role="status">' + esc(JOB.txt) + "</p>";
     h += '<div class="card' + (s.open ? "" : " hi") + '"><b style="font-size:20px">Bước 1: Từ vựng</b><p>Đã thuộc <b>' + k + "/" + n + '</b> từ</p><div class="prog"><i style="width:' + (n ? Math.round(k / n * 100) : 0) + '%"></i></div>' +
       (left.length ? '<p class="small mute">Mỗi lần ' + PER + " từ, từ lặp nhiều trong bài học trước. Còn khoảng " + need + " lượt.</p>" + btn("learn", "Học " + Math.min(PER, left.length) + " từ tiếp theo", "pri wide") : '<p class="small mute">Từ trong bài sẽ quay lại ôn sau 1, 3, 7 ngày cùng các từ khác.</p>') + "</div>";
@@ -427,7 +451,6 @@ window.SongMod = function (X) {
       return '<div class="sg-w"><span class="tx"><button type="button" class="sg-say" data-say="' + esc(w.en) + '">' + (b.sp ? spell(b) : esc(w.en)) + '</button> <span class="mute small">' + (w.n > 1 ? w.n + " lần" : "") + "</span><br><span>" + esc(w.vi) + "</span>" + (w.u ? ' <button type="button" class="tag sm" data-sg="ed" data-k="' + esc(w.k) + '">Sửa nghĩa</button>' : "") + "</span>" +
         (ok ? '<span class="small g">Đã thuộc</span>' : '<button type="button" class="tag sm" data-sg="know" data-k="' + esc(w.k) + '">Biết rồi</button>') + "</div>";
     }).join("") + (s.left && s.left.length ? '<p class="small mute">Chưa có nghĩa nên chưa đưa vào học: ' + s.left.map(esc).join(", ") + ".</p>" : "") + "</details>";
-    const miss = s.uq.filter(i => !s.L[i].vi).length;
     h += '<details id="sgTools"' + (view().to ? " open" : "") + "><summary>Sửa bài, bản dịch, mốc giờ" + (miss && JOB.id !== s.id ? " (còn " + miss + " câu chưa dịch)" : "") + "</summary>";
     h += '<div class="row" style="margin-top:8px">' + btn("fix", "Sửa bản dịch") + btn("edit", "Sửa lời, đổi file") + "</div>";
     if (s.src) h += '<p class="small mute" style="margin-top:12px">' + (timed ? "Câu hát phát lệch giờ thì chỉnh (đang lệch " + (s.off || 0).toFixed(1) + " giây) hoặc tự gắn lại." : "Bài này chưa có mốc giờ nên câu đọc bằng giọng máy. Anh gắn giờ một lần là nghe được ca sĩ hát từng câu.") + '</p><div class="row">' + (timed ? btn("off", "Phát sớm hơn", "", ' data-o="-0.5"') + btn("off", "Phát trễ hơn", "", ' data-o="0.5"') : "") + btn("sync", "Gắn giờ từng câu") + "</div>";
@@ -474,8 +497,8 @@ window.SongMod = function (X) {
   }
   function fixView(s) {
     const n = s.uq.length, miss = s.uq.filter(i => !s.L[i].vi).length;
-    return back("tohome", "Sửa bản dịch") + (JOB.id === s.id ? '<p class="small mute" id="sgJob" role="status">' + esc(JOB.txt) + "</p>" : "") + '<div class="card"><p class="small">Bản dịch do máy làm, có câu chưa sát. Anh sửa từng dòng ngay trong ô, mỗi dòng là một câu, giữ đủ <b>' + n + " dòng</b>.</p>" +
-      '<p class="small">Muốn hay hơn: bấm Chép lời, dán vào Google Dịch, rồi dán cả bản dịch vào ô này.</p><div class="row">' + btn("copy", "Chép lời tiếng Anh") + (miss ? btn("trans", "Dịch tiếp " + miss + " câu", "", JOB.id ? " disabled" : "") : "") + '</div><label for="sgFix">Bản dịch</label><textarea id="sgFix" style="min-height:260px">' + esc(s.uq.map(i => s.L[i].vi || "").join("\n")) + "</textarea></div>" + btn("fixok", "Lưu bản dịch", "pri wide");
+    return back("tohome", "Sửa bản dịch") + missBox(s, miss) + (JOB.id === s.id ? '<p class="small mute" id="sgJob" role="status">' + esc(JOB.txt) + "</p>" : "") + '<div class="card"><p class="small">Bản dịch do máy làm, có câu chưa sát. Anh sửa từng dòng ngay trong ô, mỗi dòng là một câu, giữ đủ <b>' + n + " dòng</b>.</p>" +
+      '<p class="small">Muốn hay hơn: bấm Chép lời, dán vào Google Dịch, rồi dán cả bản dịch vào ô này.</p><div class="row">' + btn("copy", "Chép lời tiếng Anh") + '</div><label for="sgFix">Bản dịch</label><textarea id="sgFix" style="min-height:260px">' + esc(s.uq.map(i => s.L[i].vi || "").join("\n")) + "</textarea></div>" + btn("fixok", "Lưu bản dịch", "pri wide");
   }
   function syncView(s, g) {
     const x = s.L[g.i];
@@ -568,6 +591,7 @@ window.SongMod = function (X) {
     else if (a === "line") { const x = s.L[+d.i]; if (canSing(s, +d.i)) playAt(x.t0 + (s.off || 0) - 0.15); else speak(x.en); }
     else if (a === "copy") { const t = s.uq.map(i => s.L[i].en).join("\n"); try { navigator.clipboard.writeText(t).then(() => toast("Đã chép " + s.uq.length + " câu."), () => toast("Máy không cho chép tự động.")); } catch (e) { toast("Máy không cho chép tự động."); } }
     else if (a === "trans") { translate(s); render(true); }
+    else if (a === "trhere") translateHere(s);
     else if (a === "fixok") {
       const v = $("#sgFix").value.replace(/\r/g, "").replace(/\n+$/, "").split("\n").map(x => x.trim()), y = v.length === s.uq.length ? v : v.filter(Boolean);
       if (y.length !== s.uq.length && !(v.length < s.uq.length && s.uq.slice(v.length).every(i => !s.L[i].vi))) { toast("Bài có " + s.uq.length + " câu mà ô này có " + y.length + " dòng. Anh chỉnh cho khớp nhé."); return true; }
