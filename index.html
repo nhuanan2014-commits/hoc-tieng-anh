@@ -175,7 +175,7 @@ body.rundark .runvid{inset:0;right:0;bottom:0;width:100vw;height:100vh;border-ra
  <button class="pill" id="pStreak" type="button">0 ngày liền</button>
  <button class="pill" id="pDue" type="button">0 từ cần ôn</button>
 </header>
-<main id="main"><div class="wrap" id="view"><p>Đang mở bài học...</p></div></main>
+<main id="main"><div id="sgHost" hidden></div><div class="wrap" id="view"><p>Đang mở bài học...</p></div></main>
 <nav class="tabs" aria-label="Mục chính">
  <button type="button" data-tab="learn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h11a3 3 0 0 1 3 3v12H7a3 3 0 0 1-3-3z"/><path d="M4 17a3 3 0 0 1 3-3h11"/></svg>Học</button>
  <button type="button" data-tab="phrase"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v11H9l-5 4z"/></svg>Mẫu câu</button>
@@ -199,6 +199,8 @@ body.rundark .runvid{inset:0;right:0;bottom:0;width:100vw;height:100vh;border-ra
 <script src="phat-am.js"></script>
 <script src="./ipa-44.js"></script>
 <script src="./ipa-tab.js"></script>
+<script src="song-dict.js"></script>
+<script src="song.js"></script>
 <script>
 {
 const $ = s => document.querySelector(s);
@@ -283,6 +285,8 @@ function grade(k, ok) {
   r.n = (r.n || 0) + 1;
 }
 
+let SONG = null; // mục Học theo bài nhạc (song.js), tạo ở phần Khởi động
+
 /* ---------- Đọc to ---------- */
 function enVoices() {
   if (!("speechSynthesis" in window)) return [];
@@ -303,6 +307,7 @@ function audioUrl(text, male) {
   return id ? "audio/" + id + ".ogg" : "";
 }
 function stopAudio() {
+  if (SONG) SONG.pause();
   if (natAud) { try { natAud.onended = natAud.onerror = null; natAud.pause(); } catch (e) {} natAud = null; }
   try { speechSynthesis.cancel(); } catch (e) {}
   if (window.am44Cur) { try { am44Cur.onended = am44Cur.onerror = null; am44Cur.pause(); } catch (e) {} }
@@ -568,7 +573,7 @@ function weakCard() {
 
 /* ---------- Chuyển tiến độ ---------- */
 let importArm = false;
-function exportCode() { const o = JSON.parse(JSON.stringify(S)); return "HOCAV1:" + btoa(unescape(encodeURIComponent(JSON.stringify({v: 4, words: o.words, done: o.done, streak: o.streak, quiz: o.quiz, ph: o.ph, up: o.up, placed: o.placed})))); }
+function exportCode() { const o = JSON.parse(JSON.stringify(S)); return "HOCAV1:" + btoa(unescape(encodeURIComponent(JSON.stringify({v: 4, words: o.words, done: o.done, streak: o.streak, quiz: o.quiz, ph: o.ph, up: o.up, placed: o.placed, xw: o.xw})))); }
 function importCode(code) {
   const m = String(code).trim().match(/HOCAV1:([A-Za-z0-9+/=]+)/);
   if (!m) throw new Error("Mã không đúng");
@@ -576,6 +581,8 @@ function importCode(code) {
   if (!o || typeof o.words !== "object" || !Array.isArray(o.done)) throw new Error("Mã không đúng");
   ["words", "done", "streak", "quiz", "placed"].forEach(k => { if (o[k] !== undefined) S[k] = o[k]; });
   if (o.ph) S.ph = o.ph;
+  if (o.xw) S.xw = Object.assign(S.xw || {}, o.xw);
+  if (SONG) SONG.regAll();
   if (!o.v || o.v < 2) S.done = [];
   fitData();
   if (!o.v || o.v < 4) syncDone();
@@ -621,7 +628,7 @@ function wordCard(w, id) {
     '<div class="ipa">/' + esc(w.ipa) + "/</div>" +
     '<div class="chips">' + ps.map(p => '<button type="button" class="chip ' + kindOf(p) + '" data-ph="' + esc(p) + '" data-w="' + esc(w.en) + '">' + esc(p) + "</button>").join("") + "</div>" +
     '<div class="tipbox" data-tipbox></div>' +
-    '<p>Đọc gần giống: <b>' + esc(w.say) + '</b> <span class="mute small">(chữ IN HOA là chỗ nhấn; chỉ để nhớ, nghe giọng mẫu là chính)</span></p>' +
+    (w.say ? '<p>Đọc gần giống: <b>' + esc(w.say) + '</b> <span class="mute small">(chữ IN HOA là chỗ nhấn; chỉ để nhớ, nghe giọng mẫu là chính)</span></p>' : "") +
     '<p class="mean">' + esc(w.vi) + "</p>" +
     '<ul class="tips">' + wordTips(w).map(t => "<li>" + t + "</li>").join("") + "</ul>" +
     '<div class="row"><button type="button" class="btn blue" data-say="' + esc(w.en) + '">' + ICON.spk + "Nghe</button>" +
@@ -650,6 +657,7 @@ function sentHTML(en, newSet) {
 }
 function exampleFor(k) {
   const w = WBY[k]; if (!w) return null;
+  if (w.li >= LESSONS.length) return SONG ? SONG.example(k) : null;
   const re = new RegExp("\\b" + k + "s?\\b", "i");
   for (let li = w.li; li < LESSONS.length; li++) {
     if (li > w.li && !S.done.includes(li)) break;
@@ -688,7 +696,7 @@ function qFeedback(q, ok) {
 }
 
 /* ---------- Trạng thái giao diện ---------- */
-let U = {tab: "learn", L: null, R: null, Q: null, W: null, P: null, D: null, RUN: null, snd: null, ph: 0, settings: false};
+let U = {tab: "learn", L: null, R: null, Q: null, W: null, P: null, D: null, RUN: null, SG: null, snd: null, ph: 0, settings: false};
 let resetArm = false;
 function header() {
   const n = streakNow(), due = dueKeys().length;
@@ -701,13 +709,14 @@ function header() {
 function render(keepScroll) {
   header();
   const v = $("#view");
-  if (U.tab === "learn") v.innerHTML = U.P ? placeView() : U.RUN ? runView() : U.L ? lessonView() : U.R ? reviewView() : U.W ? weakView() : homeView();
+  if (U.tab === "learn") v.innerHTML = U.P ? placeView() : U.RUN ? runView() : U.L ? lessonView() : U.R ? reviewView() : U.W ? weakView() : U.SG ? SONG.show() : homeView();
   else if (U.tab === "talk") v.innerHTML = U.D ? talkRunView() : talkHomeView();
   else if (U.tab === "phrase") v.innerHTML = phraseView();
   else if (U.tab === "sound") { v.innerHTML = '<div id="vanessa-ipa-44-root"></div>' + soundView(); if (window.initIpa44Module) initIpa44Module(); }
   else if (U.tab === "pron") v.innerHTML = pronView();
   else v.innerHTML = U.Q ? quizRunView() : quizHomeView();
   if (!keepScroll) $("#main").scrollTop = 0;
+  if (SONG) SONG.after();
 }
 
 /* ---------- Trang Học ---------- */
@@ -728,6 +737,7 @@ function homeView() {
     h += '<section class="hero"><div class="lab">Đã học hết ' + LESSONS.length + ' bài</div><h2>Anh đã học ' + ALLW.length + ' từ</h2><p>Giờ mỗi ngày anh ôn từ đến hạn và luyện mẫu câu nhé.</p></section>';
   }
   h += '<div class="card"><div class="row"><div style="flex:1"><b style="font-size:20px">Chạy bộ: nghe từ vựng</b><p class="mute small">Bấm một lần là app tự đọc liền từng từ: tiếng Anh, nghĩa tiếng Việt, câu ví dụ. Đeo tai nghe, rảnh tay.</p></div><button type="button" class="btn blue" data-run="1">' + (RUN.on ? "Đang nghe" : "Mở") + '</button></div></div>';
+  if (SONG) h += SONG.homeCard();
   h += modelCard("home") + weakCard();
   h += '<div class="card"><div class="row"><div style="flex:1"><b style="font-size:20px">' + (due ? due + " từ cần ôn hôm nay" : "Hôm nay chưa có từ cần ôn") + '</b><p class="mute small">' +
     (due ? "Ôn đúng lúc sắp quên giúp nhớ lâu. Nên ôn trước khi học bài mới." : learned ? "Từ đã học sẽ tự quay lại sau 1, 3, 7 ngày." : "Học xong bài 1, từ sẽ quay lại ôn vào ngày mai.") +
@@ -768,11 +778,15 @@ function startLesson(li) {
   U.L = {li, step: LESSONS[li].a ? "a" : "w", i: 0, qi: 0, qs: [], right: 0, wrong: [], answered: false};
   render();
 }
+function startSong(D) {
+  U.L = {D, step: "w", i: 0, qi: 0, qs: [], right: 0, wrong: [], answered: false};
+  render();
+}
 function lessonView() {
-  const L = U.L, D = LESSONS[L.li], newSet = new Set(D.w.map(x => x[0].toLowerCase()));
-  const steps = (D.a ? [["a", "Âm"]] : []).concat(D.c ? [["w", "Từ mới"], ["c", "Cụm câu"], ["s", "Câu"], ["q", "Kiểm tra"]] : [["w", "Từ mới"], ["s", "Câu"], ["q", "Kiểm tra"]]).map((x, i) => [x[0], (i + 1) + ". " + x[1]]);
+  const L = U.L, D = L.D || LESSONS[L.li], newSet = new Set(D.w.map(x => x[0].toLowerCase()));
+  const steps = (D.a ? [["a", "Âm"]] : []).concat(D.c ? [["w", "Từ mới"], ["c", "Cụm câu"], ["s", "Câu"], ["q", "Kiểm tra"]] : D.s.length ? [["w", "Từ mới"], ["s", "Câu"], ["q", "Kiểm tra"]] : [["w", "Từ mới"], ["q", "Kiểm tra"]]).map((x, i) => [x[0], (i + 1) + ". " + x[1]]);
   const last = D.w.length - 1;
-  let h = '<div class="bar"><button type="button" class="back" data-exit="L">‹ Thoát</button><b>Bài ' + (L.li + 1) + ": " + esc(D.t) + "</b></div>" +
+  let h = '<div class="bar"><button type="button" class="back" data-exit="L">‹ Thoát</button><b>' + (L.D ? "Từ trong bài hát: " : "Bài " + (L.li + 1) + ": ") + esc(D.t) + "</b></div>" +
     '<div class="steps">' + steps.map(s => '<span class="' + (s[0] === L.step ? "on" : "") + '">' + s[1] + "</span>").join("") + "</div>";
   if (L.step === "a") {
     const P = PAS[D.a] || {s: D.a};
@@ -787,7 +801,7 @@ function lessonView() {
     h += '<div class="dots">' + D.w.map((x, i) => '<i class="' + (i <= L.i ? "on" : "") + '"></i>').join("") + "</div>";
     h += '<p class="mute small">Bấm vào từ hoặc nút Nghe, rồi đọc to theo 3 lần. Bấm từng âm để xem cách đặt miệng.</p>';
     h += wordCard(w, "wc");
-    h += '<div class="row"><button type="button" class="btn" data-lnav="-1"' + (L.i === 0 && !D.a ? " disabled" : "") + '>‹ Trước</button><button type="button" class="btn pri" data-lnav="1">' + (L.i === last ? (D.c ? "Sang cụm câu ›" : "Sang phần câu ›") : "Từ tiếp ›") + "</button></div>";
+    h += '<div class="row"><button type="button" class="btn" data-lnav="-1"' + (L.i === 0 && !D.a ? " disabled" : "") + '>‹ Trước</button><button type="button" class="btn pri" data-lnav="1">' + (L.i === last ? (D.c ? "Sang cụm câu ›" : D.s.length ? "Sang phần câu ›" : "Kiểm tra ›") : "Từ tiếp ›") + "</button></div>";
   } else if (L.step === "c") {
     h += chunkHTML(D.c, newSet);
     h += '<div class="row"><button type="button" class="btn" data-lnav="-1">‹ Trước</button><button type="button" class="btn pri" data-lnav="1">Sang phần câu ›</button></div>';
@@ -808,38 +822,39 @@ function lessonView() {
   } else {
     const total = L.qs.filter(q => !q.retry).length, firstRight = Math.max(0, total - L.wrong.length), pct = Math.round(firstRight / total * 100);
     h += '<div class="card" style="text-align:center"><p class="mute">Kết quả kiểm tra</p><div class="score">' + pct + '%</div><p>' + firstRight + "/" + total + " câu đúng ngay lần đầu</p>" +
-      "<p>" + (pct >= 80 ? "Giỏi lắm anh! Bài này anh nắm chắc rồi." : "Không sao, các từ sai sẽ được ưu tiên ôn lại ngày mai.") + "</p></div>";
+      "<p>" + (L.D ? (L.wrong.length ? "Còn " + L.wrong.length + " từ chưa thuộc, lượt sau em cho học lại." : "Giỏi lắm anh! Thuộc hết các từ này rồi.") : pct >= 80 ? "Giỏi lắm anh! Bài này anh nắm chắc rồi." : "Không sao, các từ sai sẽ được ưu tiên ôn lại ngày mai.") + "</p></div>";
     h += '<div class="card"><b>Lịch ôn của ' + D.w.length + ' từ này</b><div class="list" style="margin-top:8px">' + D.w.map(x => {
       const k = x[0].toLowerCase(), r = S.words[k];
       return '<div class="li"><span class="tx"><b>' + spell(WBY[k]) + "</b><span>" + esc(WBY[k].vi) + '</span></span><span class="small ' + (r && r.t ? "" : "mute") + '">' + (r && r.t ? "Sai, ôn " : "Ôn ") + niceDate(r ? r.d : addDays(today(), 1)) + "</span></div>";
     }).join("") + "</div></div>";
-    h += '<button type="button" class="btn pri wide" data-exit="L">Xong, về trang Học</button>';
+    h += '<button type="button" class="btn pri wide" data-exit="L">' + (L.D ? "Xong, về bài hát" : "Xong, về trang Học") + "</button>";
   }
   return h;
 }
 function lessonNav(d) {
-  const L = U.L, D = LESSONS[L.li];
+  const L = U.L, D = L.D || LESSONS[L.li];
   const last = D.w.length - 1;
+  const test = () => {
+    L.step = "q"; L.qi = 0; L.answered = false; L.right = 0; L.wrong = [];
+    const ks = D.w.map(x => x[0].toLowerCase());
+    let qs = [];
+    ks.forEach(k => { qs.push(makeQ(k, "listen")); qs.push(makeQ(k, "mean")); });
+    qs = shuffle(qs);
+    if (!L.D) shuffle(ks).slice(0, 2).forEach(k => qs.push(makeQ(k, "say")));
+    L.qs = qs;
+  };
   if (L.step === "a") {
     if (d > 0) { L.step = "w"; L.i = 0; }
   } else if (L.step === "w") {
     L.i += d;
     if (L.i < 0) { if (D.a) { L.step = "a"; } L.i = 0; }
-    if (L.i > last) { L.step = D.c ? "c" : "s"; L.i = 0; }
+    if (L.i > last) { L.i = 0; if (!D.c && !D.s.length) test(); else L.step = D.c ? "c" : "s"; }
   } else if (L.step === "c") {
     if (d > 0) { L.step = "s"; L.i = 0; } else { L.step = "w"; L.i = last; }
   } else if (L.step === "s") {
     L.i += d;
     if (L.i < 0) { if (D.c) { L.step = "c"; L.i = 0; } else { L.step = "w"; L.i = last; } }
-    else if (L.i >= D.s.length) {
-      L.step = "q"; L.qi = 0; L.answered = false; L.right = 0; L.wrong = [];
-      const ks = D.w.map(x => x[0].toLowerCase());
-      let qs = [];
-      ks.forEach(k => { qs.push(makeQ(k, "listen")); qs.push(makeQ(k, "mean")); });
-      qs = shuffle(qs);
-      shuffle(ks).slice(0, 2).forEach(k => qs.push(makeQ(k, "say")));
-      L.qs = qs;
-    }
+    else if (L.i >= D.s.length) test();
   }
   render();
   if (L.step === "q") autoQ(L.qs[0]);
@@ -847,14 +862,15 @@ function lessonNav(d) {
 }
 function autoQ(q) { if (q && q.kind === "listen") speak(WBY[q.k].en); }
 function finishLesson() {
-  const L = U.L, D = LESSONS[L.li];
+  const L = U.L, D = L.D || LESSONS[L.li];
   D.w.forEach(x => {
     const k = x[0].toLowerCase(), bad = L.wrong.includes(k);
     const r = S.words[k];
     if (!r) S.words[k] = {b: 0, d: addDays(today(), 1), n: 1, w: bad ? 1 : 0, t: bad};
     else if (bad) grade(k, false);
   });
-  if (!S.done.includes(L.li)) S.done.push(L.li);
+  if (L.D) SONG.finished(L.D.sid, D.w.map(x => x[0].toLowerCase()), L.wrong);
+  else if (!S.done.includes(L.li)) S.done.push(L.li);
   if (S.placed) S.placed.seen = 1;
   markActive(); save();
   L.step = "r"; render();
@@ -1556,7 +1572,8 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && RU
 document.addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   const d = b.dataset;
-  if (d.run) { cancelMic(); stopShadow(); stopAudio(); U.L = U.R = U.W = U.P = null; U.RUN = true; runCfg(); render(); return; }
+  if (SONG && SONG.click(b, d)) return;
+  if (d.run) { cancelMic(); stopShadow(); stopAudio(); U.L = U.R = U.W = U.P = U.SG = null; U.RUN = true; runCfg(); render(); return; }
   if (d.runexit) { runStop(); U.RUN = null; render(); return; }
   if (d.runstart) { runStart(); return; }
   if (d.runp) { runPause(!RUN.paused); return; }
@@ -1564,7 +1581,7 @@ document.addEventListener("click", e => {
   if (d.runstop) { runStop(); render(true); return; }
   if (d.rundark) { runDark(true); return; }
   if (d.runset) { const R = runCfg(); R[d.runset] = !R[d.runset]; if (d.runset === "senVi" && R.senVi) R.sen = true; if (d.runset === "sen" && !R.sen) R.senVi = false; save(); render(true); if (RUN.on && RUN.nat) runNatSend(); return; }
-  if (d.tab) { if (!RUN.nat) runStop(); U.RUN = null; cancelMic(); stopShadow(); stopAudio(); U.tab = d.tab; render(); if (d.tab === "talk" && U.D) talkAuto(); return; }
+  if (d.tab) { if (!RUN.nat) runStop(); U.RUN = null; cancelMic(); stopShadow(); stopAudio(); if (d.tab === "learn" && U.tab === "learn" && !U.L) U.SG = null; U.tab = d.tab; render(); if (d.tab === "talk" && U.D) talkAuto(); return; }
   if (d.place) { cancelMic(); stopShadow(); U.tab = "learn"; U.L = U.R = U.W = null; startPlace(); return; }
   if (d.noplace) { S.placed = {d: today(), est: 0, start: 0, skip: true}; save(); render(); return; }
   if (d.pk !== undefined) { placeAnswer(d.pk === "1"); return; }
@@ -1638,12 +1655,20 @@ document.addEventListener("input", e => {
   if (e.target.id === "runRate") { runCfg().rate = +e.target.value; $("#runRateV").textContent = runCfg().rate.toFixed(2); }
 });
 document.addEventListener("change", e => {
+  if (SONG && SONG.change(e)) return;
   if (e.target.id === "rate") { save(); speak("Hello, how are you?"); }
   if (e.target.id === "runRate") { save(); if (RUN.on && RUN.nat) runNatSend(); }
   if (e.target.id === "runLi" || e.target.id === "runN") { const R = runCfg(); R[e.target.id === "runLi" ? "li" : "n"] = +e.target.value; R.pos = 0; save(); if (!RUN.on) render(true); else toast("Bấm Dừng hẳn rồi Bắt đầu để nghe bài mới."); }
   if (e.target.id === "runRep" || e.target.id === "runGap") { runCfg()[e.target.id === "runRep" ? "rep" : "gap"] = +e.target.value; save(); if (RUN.on && RUN.nat) runNatSend(); }
   if (e.target.id === "voice") { S.voice = e.target.value; save(); speak("Hello, how are you?"); render(true); }
 });
+
+/* ---------- Học theo bài nhạc ---------- */
+if (window.SongMod) {
+  const quiet = () => { if (natAud) { try { natAud.onended = natAud.onerror = null; natAud.pause(); } catch (e) {} natAud = null; } try { speechSynthesis.cancel(); } catch (e) {} };
+  SONG = SongMod({$, esc, ICON, toast, render, speak, stopAudio, save, WBY, LESSONS, shuffle, spell, shadowBtn, today, markActive, makeQ, startSong, quiet, get S() { return S; }, get U() { return U; },
+    mute: () => { cancelMic(); stopShadow(); }, leave: () => { cancelMic(); stopShadow(); stopAudio(); U.L = U.R = U.W = U.P = null; }});
+}
 
 /* ---------- Khởi động ---------- */
 function boot() {
@@ -1656,19 +1681,19 @@ function boot() {
     // Có bản mới: bản mới vừa nhận quyền trong 1 phút đầu thì tải lại để dùng ngay
     const t0 = Date.now(); let hadCtl = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (hadCtl && Date.now() - t0 < 60000 && !MIC.busy && !DL.on && !RUN.on) location.reload();
+      if (hadCtl && Date.now() - t0 < 60000 && !MIC.busy && !DL.on && !RUN.on && !U.SG) location.reload();
       hadCtl = true;
     });
     // Mở lại app sau hơn 30 phút để ở nền (app trên điện thoại không tự tải lại): tải lại để lên bản mới
     let hidAt = 0;
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) { hidAt = Date.now(); return; }
-      if (hidAt && Date.now() - hidAt > 30 * 60000 && !MIC.busy && !DL.on && !RUN.on) location.reload();
+      if (hidAt && Date.now() - hidAt > 30 * 60000 && !MIC.busy && !DL.on && !RUN.on && !U.SG) location.reload();
       else navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
     });
     navigator.serviceWorker.register("sw.js").then(() => {
       if (window.crossOriginIsolated) return;
-      const again = () => { try { if (!sessionStorage.getItem("hocav.coi")) { sessionStorage.setItem("hocav.coi", "1"); if (!MIC.busy && !DL.on) location.reload(); } } catch (e) {} };
+      const again = () => { try { if (!sessionStorage.getItem("hocav.coi")) { sessionStorage.setItem("hocav.coi", "1"); if (!MIC.busy && !DL.on && !U.SG) location.reload(); } } catch (e) {} };
       if (navigator.serviceWorker.controller) again();
       else navigator.serviceWorker.addEventListener("controllerchange", again);
     }).catch(() => {});
